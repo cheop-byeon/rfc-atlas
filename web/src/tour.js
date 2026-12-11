@@ -62,8 +62,7 @@ export async function startTour({ isReady }) {
   const gate = document.createElement("div");
   gate.id = "tour-start";
   gate.innerHTML = `<div class="ts-title">RFC Atlas · guided tour</div>
-    <div class="ts-sub" id="ts-sub">Relate is building the graph in this tab…</div>
-    <div class="ts-hint">About 100 seconds, no sound. Press Escape to stop at any time.</div>`;
+    <div class="ts-sub" id="ts-sub">Relate is building the graph in this tab…</div>`;
   document.body.appendChild(gate);
   while (running && !isReady()) await sleep(300);
   const sub = gate.querySelector("#ts-sub");
