@@ -45,17 +45,26 @@ Add `--json` to any query for machine-readable output.
 
 ### In the browser
 
-`web/` is a static site with three views: **Spec in effect** (what to read with an RFC today), **Lineage** (its replacement history as a timeline) and **Health** (obsolete citations, downrefs and mutual dependencies).
+**The map** shows all 9,880 RFCs at once (WebGL, sigma.js). RFCs sit close together when they come from the same working group or replace, update or cite each other, so the IETF areas form regions. Size shows how many RFCs depend on each one.
 
-The page ships only the declared relationships. Relate's WebAssembly build loads them into the visitor's tab and runs the same derivation rules as `atlas build`, from `rules.json`, so the derived tier is computed in the browser. This takes about 5 seconds in Chrome, inside a Web Worker so the page stays responsive.
+- **Click an RFC** to light up what replaced it, its replacement family, what to read with it, what it depends on and what depends on it. Every set comes from a Relate query in the browser.
+- **Lenses** recolour the whole map with one finding: obsolete RFCs that are still cited, downrefs outside the registry, foundations (RFCs that 40 or more live RFCs depend on), and mutual dependencies.
+- **The time-lapse (▶)** plays 1969 to today: RFCs appear as they are published and fade when they are replaced.
+
+The detail views are **Spec in effect** (what to read with an RFC today), **Lineage** (its replacement history as a timeline) and **Health** (obsolete citations, downrefs and mutual dependencies).
+
+The page ships only the declared relationships and the map positions. Relate's WebAssembly build loads the relationships into the visitor's tab and runs the same derivation rules as `atlas build`, from `rules.json`, so the derived tier is computed in the browser. This takes about 5 seconds in Chrome, inside a Web Worker. The map is drawn straight away; the highlights and lenses switch on when Relate is ready.
 
 ```sh
 atlas export              # writes web/public/data/graph.json and rules.json
 cd web
 npm install
+npm run layout            # map positions with ForceAtlas2 (about a minute, once per data change)
 npm run build && npx vite preview   # then open http://localhost:4173
 npm run smoke             # loads the graph into Relate WASM under Node and checks known answers
 ```
+
+The map layout leaves citations of near-universal RFCs (cited normatively by more than 150 RFCs, such as RFC 2119) out of its pull, because they say nothing about family. The data itself keeps them.
 
 ## The graph
 
@@ -97,7 +106,7 @@ Neither is committed.
 - Cypher for every derived relationship: variable-length paths (`[:OBSOLETES*1..20]`), `shortestPath` with typed relationships, `EXISTS` subqueries, `CALL { … UNION … }`, `UNWIND` batches for loading, and uniqueness constraints.
 - The WebAssembly build, in a Web Worker, which runs the same derivation rules in the browser.
 
-**Other tools:** Python standard library (XML parsing, HTTP), pytest, Vite for the web build, GitHub Actions and Pages for deployment.
+**Other tools:** Python standard library (XML parsing, HTTP), pytest, sigma.js and graphology (map rendering and ForceAtlas2 layout), Vite for the web build, GitHub Actions and Pages for deployment.
 
 **AI use:** the code, the README and the relationship design were written with Claude (Anthropic) as a coding assistant, working with the author, who chose the problem and the scope and reviewed the results. The checks against known RFC histories (HTTP/1.1, TCP, DNS) are in the tests.
 

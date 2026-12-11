@@ -37,6 +37,55 @@ export function makeQueries(db) {
       ).map((r) => r.doc);
     },
 
+    // Everything the map lights up around one RFC, each set from a derived relationship.
+    focus(id) {
+      const d = doc(id);
+      if (!d) return null;
+      const ids = (stmt) => q(stmt, { id }).map((r) => r.id);
+      const replaced = q(
+        `MATCH (:RFC {id: $id})-[r:EFFECTIVELY_REPLACED_BY]->(c:RFC) RETURN c.id AS id, r.via AS via ORDER BY c.num`,
+        { id },
+      );
+      return {
+        doc: d,
+        replaced_by: replaced.map((r) => r.id),
+        chains: replaced.map((r) => r.via),
+        family: ids(`MATCH (:RFC {id: $id})-[:OBSOLETES*1..30]-(o:RFC) RETURN DISTINCT o.id AS id`),
+        read_with: ids(`MATCH (:RFC {id: $id})-[r:IN_EFFECT_WITH]->(u:RFC) WHERE r.hops = 1 RETURN u.id AS id`),
+        dropped: ids(`MATCH (:RFC {id: $id})<-[:UPDATES]-(u:RFC) WHERE u.obsolete RETURN u.id AS id`),
+        depends_on: ids(`MATCH (:RFC {id: $id})-[:DEPENDS_ON]->(x:RFC) RETURN x.id AS id`),
+        dependents: ids(`MATCH (:RFC {id: $id})<-[:DEPENDS_ON]-(x:RFC) WHERE NOT x.obsolete RETURN x.id AS id`),
+        cites_obsolete: ids(`MATCH (:RFC {id: $id})-[:CITES_OBSOLETE]->(x:RFC) RETURN x.id AS id`),
+        downrefs: ids(`MATCH (:RFC {id: $id})-[r:DOWNREF]->(x:RFC) WHERE NOT r.in_registry RETURN x.id AS id`),
+      };
+    },
+
+    // Whole-map lenses: [id, weight] pairs, plus the RFCs on the other end where it helps.
+    lens(name) {
+      if (name === "cited-obsolete") {
+        const rows = q(`MATCH (s:RFC)-[:CITES_OBSOLETE]->(d:RFC) RETURN d.id AS id, count(s) AS n, collect(s.id) AS by`);
+        return { targets: rows.map((r) => [r.id, r.n]), sources: [...new Set(rows.flatMap((r) => r.by))] };
+      }
+      if (name === "downrefs") {
+        const rows = q(
+          `MATCH (s:RFC)-[r:DOWNREF]->(d:RFC) WHERE NOT r.in_registry RETURN d.id AS id, count(s) AS n, collect(s.id) AS by`,
+        );
+        return { targets: rows.map((r) => [r.id, r.n]), sources: [...new Set(rows.flatMap((r) => r.by))] };
+      }
+      if (name === "cycles") {
+        const rows = q(`MATCH (a:RFC)-[:REFERENCE_CYCLE]-(b:RFC) RETURN a.id AS id, count(b) AS n`);
+        return { targets: rows.map((r) => [r.id, r.n]), sources: [] };
+      }
+      if (name === "most-depended") {
+        const rows = q(
+          `MATCH (s:RFC)-[:DEPENDS_ON]->(d:RFC) WHERE NOT s.obsolete WITH d, count(s) AS n WHERE n >= 40
+           RETURN d.id AS id, n ORDER BY n DESC`,
+        );
+        return { targets: rows.map((r) => [r.id, r.n]), sources: [] };
+      }
+      throw new Error(`unknown lens ${name}`);
+    },
+
     stats() {
       return q("MATCH ()-[r]->() RETURN r.tier AS tier, count(*) AS n ORDER BY tier");
     },

@@ -11,15 +11,17 @@
     <header class="bar">
       <a class="brand" href="#/">RFC Atlas</a>
       <form class="search" id="search" autocomplete="off" role="search">
-        <input id="q" type="search" placeholder="RFC number or title words" aria-label="Find an RFC" disabled />
+        <input id="q" type="search" placeholder="Find an RFC: number or title words" aria-label="Find an RFC" disabled />
         <ul id="suggest" class="suggest" role="listbox" hidden></ul>
       </form>
       <nav class="tabs" id="tabs" aria-label="Views">
+        <a data-view="map" href="#/map">Map</a>
         <a data-view="spec" href="#/spec">Spec in effect</a>
         <a data-view="lineage" href="#/lineage">Lineage</a>
         <a data-view="health" href="#/health">Health</a>
       </nav>
     </header>
+    <div id="atlas" class="atlas" hidden></div>
     <main id="main"></main>
     <footer class="foot" id="foot"></footer>
     <script type="module" src="/src/main.js"></script>

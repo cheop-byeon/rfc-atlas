@@ -33,7 +33,7 @@ export async function loadGraph(db, graph, rules, onStep = () => {}) {
       run(
         db,
         `UNWIND $rows AS r CREATE (:RFC {id: r.id, num: r.num, title: r.title, year: r.year, month: r.month,
-          status: r.status, pub_status: r.pub_status, stream: r.stream, wg: r.wg, has_errata: r.has_errata})`,
+          status: r.status, pub_status: r.pub_status, stream: r.stream, area: r.area, wg: r.wg, has_errata: r.has_errata})`,
         { rows },
       );
     const series = graph.series.map(([id, kind, num]) => ({ id, kind, num }));

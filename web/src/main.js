@@ -1,4 +1,5 @@
 import { lineageSvg } from "./lineage.js";
+import { createMapView } from "./mapview.js";
 
 const main = document.getElementById("main");
 const foot = document.getElementById("foot");
@@ -21,12 +22,14 @@ const steps = [];
 worker.onmessage = ({ data }) => {
   if (data.type === "step") {
     steps.push({ label: data.label, at: performance.now() });
-    renderLoading();
+    mapView?.step(data.label);
+    if (!onMap()) renderLoading();
   } else if (data.type === "ready") {
     ready = true;
     input.disabled = false;
     renderFoot(data);
-    route();
+    mapView?.ready(data.ms);
+    if (!onMap()) route();
   } else if (data.type === "failed") {
     main.innerHTML = `<div class="loading"><h1>Could not start</h1><p class="lead">${esc(data.error)}</p></div>`;
   } else if (data.type === "result") {
@@ -35,7 +38,21 @@ worker.onmessage = ({ data }) => {
     data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
   }
 };
-worker.postMessage({ type: "start", base: new URL(import.meta.env.BASE_URL, location.href).href });
+
+// The page fetches the data once: the map draws from it at once, and the worker
+// loads the same data into Relate and derives the rest.
+let mapView = null;
+const onMap = () => /^#?\/?(map(\/|$)|$)/.test(location.hash.replace(/^#/, ""));
+const base = new URL(import.meta.env.BASE_URL, location.href);
+Promise.all(["graph.json", "rules.json", "layout.json"].map((f) => fetch(new URL(`data/${f}`, base)).then((r) => r.json())))
+  .then(([graph, rules, layout]) => {
+    mapView = createMapView({ root: document.getElementById("atlas"), graphData: graph, layout, call, isReady: () => ready });
+    worker.postMessage({ type: "start", graph, rules });
+    route();
+  })
+  .catch((e) => {
+    main.innerHTML = `<div class="loading"><h1>Could not load the data</h1><p class="lead">${esc(e.message)}</p></div>`;
+  });
 
 // ---------- helpers ----------
 function esc(s) {
@@ -113,26 +130,13 @@ function renderFoot({ ms, stats }) {
 }
 
 // ---------- views ----------
-function landing() {
-  main.innerHTML = `<div class="head"><h1>How RFCs replace, update and depend on each other</h1>
-    <p class="lead">Pick an RFC by number or title. Each view answers one question about it, with the chain of RFCs that proves the answer.</p></div>
-    <div class="examples">
-      <a class="card" href="#/spec/2616"><div class="q">What replaced HTTP/1.1 (RFC 2616)?</div><div class="meta">Spec in effect: three RFCs, each with its chain</div></a>
-      <a class="card" href="#/spec/1035"><div class="q">What do I read with DNS (RFC 1035)?</div><div class="meta">Spec in effect: live updates, and the ones that no longer apply</div></a>
-      <a class="card" href="#/lineage/2616"><div class="q">How did HTTP/1.1 evolve?</div><div class="meta">Lineage: split into six RFCs in 2014, merged into three in 2022</div></a>
-      <a class="card" href="#/lineage/2246"><div class="q">How did TLS evolve?</div><div class="meta">Lineage: from TLS 1.0 to today</div></a>
-      <a class="card" href="#/health"><div class="q">Which obsolete RFCs are still cited?</div><div class="meta">Health: across all RFCs</div></a>
-      <a class="card" href="#/health/9110"><div class="q">What looks off in HTTP Semantics (RFC 9110)?</div><div class="meta">Health: obsolete citations and downrefs</div></a>
-    </div>`;
-}
-
 function notFound(text) {
   main.innerHTML = `<div class="head"><h1>No RFC ${esc(text)} in the index</h1><p class="lead">Try another number, or search by title words.</p></div>`;
 }
 
 function pickRfc(v) {
   main.innerHTML = `<div class="head"><h1>${{ spec: "Spec in effect", lineage: "Lineage" }[v]}</h1>
-    <p class="lead">Find an RFC with the search box above, or start from an example on the <a href="#/">front page</a>.</p></div>`;
+    <p class="lead">Find an RFC with the search box above, or pick one on the <a href="#/map">map</a>.</p></div>`;
   input.focus();
 }
 
@@ -256,19 +260,27 @@ async function healthView(n) {
 
 // ---------- routing ----------
 async function route() {
-  if (!ready) return;
-  const [, v = "", n = ""] = location.hash.replace(/^#/, "").split("/");
-  view = ["spec", "lineage", "health"].includes(v) ? v : "spec";
+  if (!mapView) return;
+  const [, rawV = "", n = ""] = location.hash.replace(/^#/, "").split("/");
+  const v = rawV || "map";
+  view = ["spec", "lineage", "health", "map"].includes(v) ? v : "spec";
   for (const a of document.querySelectorAll("#tabs a")) {
     const on = a.dataset.view === v;
     a.toggleAttribute("aria-current", on);
     if (on) a.setAttribute("aria-current", "page");
-    a.href = n && a.dataset.view !== "health" ? `#/${a.dataset.view}/${n}` : n ? `#/health/${n}` : `#/${a.dataset.view}`;
+    a.href = n ? `#/${a.dataset.view}/${n}` : `#/${a.dataset.view}`;
   }
+  if (v === "map") {
+    document.body.classList.add("on-map");
+    mapView.show(n);
+    return;
+  }
+  document.body.classList.remove("on-map");
+  mapView.hide();
+  if (!ready) return renderLoading();
   main.classList.remove("wide");
   window.scrollTo(0, 0);
   try {
-    if (!v) return landing();
     if (v === "health") return await healthView(n);
     if (!n) return pickRfc(view);
     if (v === "lineage") return await lineageView(n);
@@ -292,7 +304,7 @@ function showSuggest() {
     .join("");
 }
 function go(d) {
-  const v = view === "health" || view === "lineage" ? view : "spec";
+  const v = ["health", "lineage", "map"].includes(view) ? view : "spec";
   location.hash = `#/${v}/${d.num}`;
   input.value = "";
   results = [];

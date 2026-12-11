@@ -15,7 +15,7 @@ import relate
 from .build import DERIVED, SCHEMA
 
 BROWSER_SKIP = {"PUBLISHED_WITH"}
-RFC_FIELDS = ["id", "num", "title", "year", "month", "status", "pub_status", "stream", "wg", "has_errata"]
+RFC_FIELDS = ["id", "num", "title", "year", "month", "status", "pub_status", "stream", "area", "wg", "has_errata"]
 EDGES = {
     # type: (source label, target label)
     "OBSOLETES": ("RFC", "RFC"),

@@ -8,10 +8,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
-    "time": "node scripts/time-load.mjs"
+    "time": "node scripts/time-load.mjs",
+    "layout": "node scripts/layout.mjs"
   },
   "dependencies": {
-    "@relate/relate-wasm": "^1.6.0"
+    "@relate/relate-wasm": "^1.6.0",
+    "graphology": "^0.26.0",
+    "graphology-layout": "^0.6.1",
+    "graphology-layout-forceatlas2": "^0.10.1",
+    "sigma": "^4.0.6"
   },
   "devDependencies": {
     "vite": "^8.4.2"
