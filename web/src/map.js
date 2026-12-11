@@ -209,7 +209,9 @@ export class AtlasMap {
         size = role === "self" ? Math.max(14, data.size * 1.4) : role === "cited_replaced" ? Math.max(7, data.size * 1.2) : Math.max(4, data.size);
         out.zIndex = role === "self" || role === "cited_replaced" ? 3 : 2;
         const always = this.focusId ? LABELLED.has(role) : this.labelIds?.has(id);
-        out.labelVisibility = always ? "visible" : "auto";
+        // Only the key RFCs carry labels when something is highlighted; the rest show theirs on hover.
+        out.labelVisibility = always ? "visible" : "hidden";
+        if (always && !this.focusId && this.labelText?.[id]) out.label = this.labelText[id];
       } else {
         color = DIM;
         size = Math.max(1, data.size * 0.5);
@@ -283,10 +285,11 @@ export class AtlasMap {
 
   // A project's constellation: roles computed by the caller from a spec drift report.
   // labelIds: the few nodes whose labels are always drawn; the rest only where there is room.
-  setRoles(roles, { labelIds = [] } = {}) {
+  setRoles(roles, { labelIds = [], labelText = {} } = {}) {
     this.focusId = null;
     this.focus = roles;
     this.labelIds = new Set(labelIds);
+    this.labelText = labelText;
     this.refresh();
   }
 

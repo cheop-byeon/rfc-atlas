@@ -215,9 +215,13 @@ export function createMapView({ root, graphData, layout, call, isReady, getScan,
     for (const r of report.rfcs) put(r.id, r.obsolete ? "cited_replaced" : r.live_updates ? "cited_updates" : "cited_current");
     for (const r of report.rfcs) for (const c of r.replaced_by) put(c.id, "replacement");
     for (const r of report.rfcs) for (const c of r.replaced_by) for (const v of c.via.slice(1, -1)) put(v, "chain");
-    const topReplaced = report.rfcs.filter((r) => r.obsolete).slice(0, 8);
-    const labelIds = topReplaced.flatMap((r) => [r.id, ...r.replaced_by.map((c) => c.id)]);
-    map.setRoles(roles, { labelIds });
+    // Label only the most-cited replaced RFCs, with where each went: "RFC 822 → 5322".
+    const topReplaced = report.rfcs.filter((r) => r.obsolete).slice(0, 5);
+    const labelIds = topReplaced.map((r) => r.id);
+    const labelText = Object.fromEntries(
+      topReplaced.map((r) => [r.id, `RFC ${r.num} → ${r.replaced_by.map((c) => c.id.slice(3)).join(", ") || "?"}`]),
+    );
+    map.setRoles(roles, { labelIds, labelText });
     map.fitTo([...roles.keys()]);
 
     const counts = {};
@@ -280,7 +284,7 @@ export function createMapView({ root, graphData, layout, call, isReady, getScan,
         return;
       }
       y++;
-    }, 340);
+    }, Number(root.dataset.yearMs) || 340); // the tour sets a faster pace
     showYear(y);
   });
 
