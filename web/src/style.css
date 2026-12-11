@@ -341,3 +341,10 @@ body.on-map .search input { background: #111827; border-color: #273244; color: #
   .drift-head { flex-direction: column; }
   .mentions li { grid-template-columns: 1fr; }
 }
+.drift-item .also { margin: 0 14px 8px; font-size: 13px; color: var(--muted); }
+.also-tag { display: inline-block; margin-right: 6px; color: var(--accent); font-weight: 700; }
+.shared { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.shared th, .shared td { padding: 7px 12px; border-top: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+.shared thead th { border-top: 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+.shared .dotcell { text-align: center; color: #ea580c; }
+.shared .dotcell a { color: #ea580c; text-decoration: none; font-size: 15px; }

@@ -134,3 +134,9 @@ def test_scan_reports_replaced_rfcs(atlas, tmp_path):
     assert {c["id"] for c in by["RFC2616"]["replaced_by"]} == {"RFC9110", "RFC9111", "RFC9112"}
     assert by["RFC2616"]["mentions"][0] == {"path": "client.py", "line": 1, "text": "# Implements RFC 2616 caching"}
     assert r["summary"]["replaced"] == 1 and r["summary"]["cited"] == 2
+
+
+def test_replaced_rfc_also_lists_live_updaters(atlas, tmp_path):
+    (tmp_path / "url.py").write_text("# URL syntax per RFC 1738\n")
+    r = scan(atlas, tmp_path)["rfcs"][0]
+    assert r["obsolete"] and "RFC3986" in r["changed_by"]

@@ -21,7 +21,17 @@ Code often names the RFC it implements (`# cookies as in RFC 2965`). When that R
 
 **Python's own standard library cites 105 RFCs, and 43 of them (41%) have been replaced**: `http/client.py` cites RFC 2616 and 7230 (now 9110–9112), `http/cookiejar.py` cites cookie RFCs 2965 and 2109 (replaced by 6265 in 2011), and RFC 822 from 1982 is still named in 10 files (now 5322). The [full finding](https://cheop-byeon.github.io/rfc-atlas/#/drift/python) links every mention to its line in CPython v3.14.10.
 
-A replaced RFC in code is a pointer worth checking, not necessarily a bug: an old format sometimes must still be read.
+The same scan of two more projects, at fixed releases ([all findings](https://cheop-byeon.github.io/rfc-atlas/#/drift)):
+
+| Project (code folders scanned) | RFCs cited | Replaced |
+| --- | --- | --- |
+| nginx 1.31.11 (`src`) | 25 | 11 (44%) |
+| Python 3.14.10 standard library | 105 | 43 (41%) |
+| curl 8.24.0 (`lib`, `src`, `include`) | 96 | 27 (28%) |
+
+Five replaced RFCs appear in all three: RFC 822 (email format, 1982), RFC 2616 (HTTP/1.1, 1999), RFC 7540 (HTTP/2, replaced by 9113 in 2022), RFC 850 (Usenet dates) and RFC 6125 (TLS server identity, replaced by 9525). Even new code drifts: curl's HTTP Message Signatures support and nginx's HTTP priority code both cite RFC 8941 for Structured Fields, replaced by RFC 9651 in 2024.
+
+A replaced RFC in code is a pointer worth checking, not necessarily a bug: an old format sometimes must still be read. When a replaced RFC was also changed by a still-current RFC, the report says so (RFC 1738 URLs were retired scheme by scheme, but what people read today is RFC 3986, which updated it).
 
 - **In the browser:** the *Spec drift* page takes a dropped folder or pasted text. Files are read in the tab and never uploaded; the verdicts come from Relate running in the page. *See it on the map* lights up the project's RFCs, with replaced ones in orange and lines to their replacements.
 - **In the terminal:** `atlas scan path/to/project` (add `--json` for tools and agents, `--all` to list current RFCs too).

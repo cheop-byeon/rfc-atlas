@@ -39,12 +39,20 @@ def mentions_in_text(text: str) -> list[tuple[int, int, str]]:
     return out
 
 
-def find_mentions(root: str | Path, include_tests: bool = False) -> tuple[dict[str, list[dict]], int]:
-    """Walk a folder; return {RFC id: [{path, line, text}]} and the number of files read."""
+def find_mentions(
+    root: str | Path, include_tests: bool = False, only: list[str] | None = None
+) -> tuple[dict[str, list[dict]], int]:
+    """Walk a folder (or only some of its subfolders); return {RFC id: [{path, line, text}]}
+    with paths relative to the folder, and the number of files read."""
     root = Path(root)
     found: dict[str, list[dict]] = defaultdict(list)
     files = 0
-    paths = [root] if root.is_file() else root.rglob("*")
+    if root.is_file():
+        paths = [root]
+    elif only:
+        paths = (p for sub in only for p in (root / sub).rglob("*"))
+    else:
+        paths = root.rglob("*")
     for p in paths:
         if not p.is_file() or any(part in SKIP_DIRS for part in p.parts):
             continue
@@ -75,8 +83,14 @@ def assess(atlas, cited: dict[str, list[dict]]) -> dict:
         WITH d, collect(CASE WHEN c IS NULL THEN null ELSE {id: c.id, title: c.title, year: c.year, via: r.via} END) AS repl
         OPTIONAL MATCH (d)-[u:IN_EFFECT_WITH]->(:RFC) WHERE u.hops = 1
         WITH d, repl, count(u) AS live_updates
+        // A replaced RFC can also have been *updated* by a live RFC that is what people read today
+        // (RFC 1738 URLs: obsoleted scheme by scheme, but updated by RFC 3986).
+        OPTIONAL MATCH (d)<-[:UPDATES]-(w:RFC) WHERE d.obsolete AND NOT w.obsolete
+        WITH d, repl, live_updates, w, CASE WHEN w IS NULL THEN 0 ELSE size([(w)<-[:DEPENDS_ON]-(x) | x]) END AS used
+        ORDER BY used DESC
+        WITH d, repl, live_updates, collect(w.id) AS changed_by
         RETURN d.id AS id, d.num AS num, d.title AS title, d.year AS year, d.status AS status,
-               d.obsolete AS obsolete, [x IN repl WHERE x IS NOT NULL] AS replaced_by, live_updates
+               d.obsolete AS obsolete, [x IN repl WHERE x IS NOT NULL] AS replaced_by, live_updates, changed_by
         ORDER BY d.num
         """,
         ids=sorted(cited),
@@ -104,8 +118,8 @@ def assess(atlas, cited: dict[str, list[dict]]) -> dict:
     }
 
 
-def scan(atlas, root: str | Path, include_tests: bool = False) -> dict:
-    cited, files = find_mentions(root, include_tests)
+def scan(atlas, root: str | Path, include_tests: bool = False, only: list[str] | None = None) -> dict:
+    cited, files = find_mentions(root, include_tests, only)
     report = assess(atlas, cited)
     report["summary"]["files_read"] = files
     return report

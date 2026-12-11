@@ -310,13 +310,31 @@ async function driftView(n) {
     const sourceUrl = (m) => f.source_url.replace("{path}", m.path).replace("{line}", m.line);
     currentScan = { name: f.name, report: f, back: `#/drift/${n}` };
     main.innerHTML = `<div class="head"><div class="kicker-dark">Spec drift in the wild</div><h1>${esc(f.name)}</h1>
-        <p class="meta">Version ${esc(f.version)} · scanned ${esc(f.scanned)} · ${esc(f.note)}</p></div>
+        <p class="meta">Version ${esc(f.version)} · folders scanned: ${esc((f.folders || ["(all)"]).join(", "))} · scanned ${esc(f.scanned)} · ${esc(f.note)}</p></div>
       ${renderReport(f, { name: f.name, sourceUrl })}
       <p class="meta" style="margin-top:28px"><a href="#/drift">All findings</a></p>`;
     return;
   }
 
-  const findings = await fetchJson("drift/index.json").catch(() => []);
+  const [findings, shared] = await Promise.all([
+    fetchJson("drift/index.json").catch(() => []),
+    fetchJson("drift/shared.json").catch(() => ({ projects: 0, rfcs: [] })),
+  ]);
+  const everywhere = shared.rfcs.filter((e) => e.projects.length === shared.projects);
+  const sharedHtml = shared.rfcs.length
+    ? `<h2>The same replaced RFCs, again and again</h2>
+      <p class="meta">${everywhere.length ? `<strong>${everywhere.length} replaced RFCs appear in all ${shared.projects} projects.</strong> ` : ""}Replaced RFCs that more than one project still points to:</p>
+      <table class="shared"><thead><tr><th>Cited RFC</th><th>Replaced by</th>${findings.map((x) => `<th>${esc(x.name.split(" ")[0])}</th>`).join("")}</tr></thead><tbody>
+      ${shared.rfcs
+        .map(
+          (e) => `<tr><td><a class="rfc obsolete" href="#/map/${e.num}">RFC ${e.num}</a> ${esc(e.title.length > 48 ? e.title.slice(0, 47) + "…" : e.title)} <span class="meta">${e.year}</span></td>
+          <td>${e.replaced_by.map((x) => `<a class="rfc" href="#/map/${x.slice(3)}">${x.slice(3)}</a>`).join(", ")}${
+            e.changed_by?.length ? ` <span class="meta" title="Also changed by ${e.changed_by.map((x) => "RFC " + x.slice(3)).join(", ")} (still current)">· also ${e.changed_by[0].slice(3)}${e.changed_by.length > 1 ? "…" : ""}</span>` : ""
+          }</td>
+          ${findings.map((x) => { const p = e.projects.find((q) => q.key === x.key); return `<td class="dotcell">${p ? `<a href="#/drift/${x.key}" title="${p.files} file${p.files === 1 ? "" : "s"}">●</a>` : ""}</td>`; }).join("")}</tr>`,
+        )
+        .join("")}</tbody></table>`
+    : "";
   main.innerHTML = `<div class="head">
       <h1>Is your code following RFCs that have been replaced?</h1>
       <p class="lead">Code often names the RFC it implements: <code># cookies as in RFC 2965</code>. When that RFC is replaced, nothing tells the code.
@@ -341,7 +359,8 @@ async function driftView(n) {
           <div><div class="q">${esc(x.name)}</div>
           <div class="meta">${x.summary.replaced} of ${x.summary.cited} cited RFCs replaced · ${esc(x.about)}</div></div></a>`,
       )
-      .join("")}</div>`;
+      .join("")}</div>
+    ${sharedHtml}`;
 
   const drop = document.getElementById("drop");
   const tests = () => document.getElementById("tests").checked;

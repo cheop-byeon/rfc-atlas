@@ -68,8 +68,9 @@ export function renderReport(report, { name, sourceUrl, mapHref = "#/map/scan" }
           <span class="from">${rfcLink(r.id, "obsolete")} <span class="t">${esc(r.title)}</span> <span class="meta">${r.year}</span></span>
           <span class="arrow">→</span>
           <span class="to">${r.replaced_by.length ? r.replaced_by.map((c) => `${rfcLink(c.id)} <span class="meta">${c.year}</span>`).join(", ") : '<span class="meta">no replacement</span>'}</span>
-          <span class="files">${r.files} file${r.files === 1 ? "" : "s"}</span></summary>
+          <span class="files">${r.changed_by?.length ? '<span class="also-tag" title="Also changed by a current RFC">+</span>' : ""}${r.files} file${r.files === 1 ? "" : "s"}</span></summary>
           ${r.replaced_by.length ? `<p class="chain">${r.replaced_by.map((c) => c.via.map(n).join(" → ")).join("<br>")}</p>` : ""}
+          ${r.changed_by?.length ? `<p class="also">Also changed by ${r.changed_by.map((x) => rfcLink(x)).join(", ")}, which ${r.changed_by.length === 1 ? "is" : "are"} still current. Check ${r.changed_by.length === 1 ? "it" : "them"} too: the replacement is not always the whole story.</p>` : ""}
           ${mentionList(r, sourceUrl)}
         </details>`,
       )

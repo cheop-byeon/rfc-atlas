@@ -69,8 +69,12 @@ export function makeQueries(db) {
          WITH d, collect(CASE WHEN c IS NULL THEN null ELSE {id: c.id, title: c.title, year: c.year, via: r.via} END) AS repl
          OPTIONAL MATCH (d)-[u:IN_EFFECT_WITH]->(:RFC) WHERE u.hops = 1
          WITH d, repl, count(u) AS live_updates
+         OPTIONAL MATCH (d)<-[:UPDATES]-(w:RFC) WHERE d.obsolete AND NOT w.obsolete
+         WITH d, repl, live_updates, w, CASE WHEN w IS NULL THEN 0 ELSE size([(w)<-[:DEPENDS_ON]-(x) | x]) END AS used
+         ORDER BY used DESC
+         WITH d, repl, live_updates, collect(w.id) AS changed_by
          RETURN d.id AS id, d.num AS num, d.title AS title, d.year AS year, d.status AS status,
-                d.obsolete AS obsolete, [x IN repl WHERE x IS NOT NULL] AS replaced_by, live_updates
+                d.obsolete AS obsolete, [x IN repl WHERE x IS NOT NULL] AS replaced_by, live_updates, changed_by
          ORDER BY d.num`,
         { ids },
       );

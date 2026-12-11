@@ -1,5 +1,21 @@
 [
  {
+  "key": "nginx",
+  "name": "nginx",
+  "version": "1.31.11",
+  "about": "The web server and reverse proxy in front of a large share of the web, including HTTP/2 and HTTP/3.",
+  "scanned": "2026-12-11",
+  "summary": {
+   "cited": 25,
+   "replaced": 11,
+   "current_with_updates": 5,
+   "current": 9,
+   "files_citing": 30,
+   "replaced_share": 0.44,
+   "files_read": 424
+  }
+ },
+ {
   "key": "python",
   "name": "Python 3.14 standard library",
   "version": "3.14.10",
@@ -13,6 +29,22 @@
    "files_citing": 51,
    "replaced_share": 0.41,
    "files_read": 700
+  }
+ },
+ {
+  "key": "curl",
+  "name": "curl and libcurl",
+  "version": "8.24.0",
+  "about": "The command-line tool and library behind countless internet transfers: HTTP, FTP, SMTP, IMAP, MQTT and more.",
+  "scanned": "2026-12-11",
+  "summary": {
+   "cited": 96,
+   "replaced": 27,
+   "current_with_updates": 23,
+   "current": 46,
+   "files_citing": 75,
+   "replaced_share": 0.281,
+   "files_read": 504
   }
  }
 ]
