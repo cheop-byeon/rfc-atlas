@@ -2,6 +2,7 @@ import { lineageSvg } from "./lineage.js";
 import { createMapView } from "./mapview.js";
 import { buildReport, renderReport } from "./report.js";
 import { filesFromDrop, filesFromInput, mentionsInText, scanFiles } from "./scan.js";
+import { startTour } from "./tour.js";
 
 const main = document.getElementById("main");
 const foot = document.getElementById("foot");
@@ -404,6 +405,7 @@ async function driftView(n) {
 async function route() {
   if (!mapView) return;
   const [, rawV = "", n = ""] = location.hash.replace(/^#/, "").split("/");
+  if (rawV === "tour") return startTour({ isReady: () => ready });
   const v = rawV || "map";
   view = ["spec", "lineage", "health", "map"].includes(v) ? v : "spec";
   for (const a of document.querySelectorAll("#tabs a")) {
