@@ -55,10 +55,32 @@ export async function startTour({ isReady }) {
   };
   addEventListener("keydown", stop);
   location.hash = "#/map";
-  cap.textContent = "The tour starts when Relate has built the graph…";
-  cap.hidden = false;
+  cap.hidden = true;
+
+  // Wait for the visitor (or whoever is recording) to start it: nothing moves before a click or Space.
+  const gate = document.createElement("div");
+  gate.id = "tour-start";
+  gate.innerHTML = `<div class="ts-title">RFC Atlas · guided tour</div>
+    <div class="ts-sub" id="ts-sub">Relate is building the graph in this tab…</div>
+    <div class="ts-hint">About 100 seconds, no sound. Press Escape to stop at any time.</div>`;
+  document.body.appendChild(gate);
   while (running && !isReady()) await sleep(300);
-  await sleep(800);
+  const sub = gate.querySelector("#ts-sub");
+  sub.textContent = "Click anywhere or press Space to start";
+  sub.classList.add("ready");
+  await new Promise((resolve) => {
+    const go = (e) => {
+      if (e.type === "keydown" && e.key !== " " && e.key !== "Enter") return;
+      e.preventDefault();
+      removeEventListener("keydown", go);
+      gate.removeEventListener("click", go);
+      resolve();
+    };
+    addEventListener("keydown", go);
+    gate.addEventListener("click", go);
+  });
+  gate.remove();
+  await sleep(600);
 
   for (const s of STEPS) {
     if (!running) break;

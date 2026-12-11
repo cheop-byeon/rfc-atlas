@@ -2,7 +2,7 @@
 
 **Is your code following internet standards that have been replaced?** RFC Atlas maps how all 9,880 RFCs replace, update and depend on each other, as a graph in [Relate](https://relatedb.ai), and checks real software against it.
 
-**Try it: <https://cheop-byeon.github.io/rfc-atlas/>**. Nothing to install: Relate builds the graph in your browser tab in about 5 seconds. For a guided, self-playing tour with captions (about 100 seconds), open [`#/tour`](https://cheop-byeon.github.io/rfc-atlas/#/tour); press Escape to stop.
+**Try it: <https://cheop-byeon.github.io/rfc-atlas/>**. Nothing to install: Relate builds the graph in your browser tab in about 5 seconds. For a guided, self-playing tour with captions (about 100 seconds), open [`#/tour`](https://cheop-byeon.github.io/rfc-atlas/#/tour) and click to start; press Escape to stop.
 
 ![Python's standard library on the RFC map: the RFCs it cites light up, replaced ones in orange with lines to their replacements in green](docs/map-python-drift.jpg)
 
