@@ -66,6 +66,40 @@ npm run smoke             # loads the graph into Relate WASM under Node and chec
 
 The map layout leaves citations of near-universal RFCs (cited normatively by more than 150 RFCs, such as RFC 2119) out of its pull, because they say nothing about family. The data itself keeps them.
 
+### Agents over MCP
+
+Coding agents often cite obsolete RFCs. The graph can tell them what is current, and Relate's own MCP server serves it read-only to any MCP host, with no code of ours in between.
+
+```sh
+brew install relatedb/tap/relate      # Relate CLI (or see relatedb.ai/docs/get-started/install)
+atlas build                           # if data/rfc.rl does not exist yet
+
+# Claude Code
+claude mcp add rfc-atlas -- relate serve --mcp stdio --database "$PWD/data/rfc.rl" --read-only
+```
+
+For other MCP hosts, the server entry is:
+
+```json
+{ "mcpServers": { "rfc-atlas": {
+    "command": "relate",
+    "args": ["serve", "--mcp", "stdio", "--database", "/absolute/path/to/rfc-atlas/data/rfc.rl", "--read-only"] } } }
+```
+
+The server offers two tools, `get_schema` and `read_cypher`, and refuses writes. The graph documents itself: every relationship type is a `RelationshipType` node with its meaning, its tier, the Cypher rule that derived it, and its count. An agent's first query can be:
+
+```cypher
+MATCH (t:RelationshipType) RETURN t.name, t.tier, t.meaning, t.rule ORDER BY t.tier, t.name
+```
+
+| An agent asks | Cypher it can send |
+| --- | --- |
+| Is RFC 2616 current? | `MATCH (:RFC {id: 'RFC2616'})-[r:EFFECTIVELY_REPLACED_BY]->(c) RETURN c.id, c.title, r.via` |
+| What do I read with RFC 1035? | `MATCH (:RFC {id: 'RFC1035'})-[r:IN_EFFECT_WITH]->(u) WHERE r.hops = 1 RETURN u.id, u.title` |
+| Does my dependency list contain obsolete RFCs? | `MATCH (d:RFC)-[:EFFECTIVELY_REPLACED_BY]->(c) WHERE d.id IN $cited RETURN d.id, collect(c.id)` |
+
+`python scripts/mcp_check.py` starts the server over stdio, as a host would, and runs these questions.
+
 ## The graph
 
 | Tier | Relationship | Meaning |
@@ -105,6 +139,7 @@ Neither is committed.
 - Embedded use from Python: one graph file (`data/rfc.rl`), no server.
 - Cypher for every derived relationship: variable-length paths (`[:OBSOLETES*1..20]`), `shortestPath` with typed relationships, `EXISTS` subqueries, `CALL { … UNION … }`, `UNWIND` batches for loading, and uniqueness constraints.
 - The WebAssembly build, in a Web Worker, which runs the same derivation rules in the browser.
+- Relate's MCP server (`relate serve --mcp stdio --read-only`), which serves the built graph to agents.
 
 **Other tools:** Python standard library (XML parsing, HTTP), pytest, sigma.js and graphology (map rendering and ForceAtlas2 layout), Vite for the web build, GitHub Actions and Pages for deployment.
 

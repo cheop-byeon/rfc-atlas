@@ -100,3 +100,8 @@ def test_reading_list_flags_obsolete_dependencies(atlas):
 def test_path_follows_references(atlas):
     r = atlas.path("6817", "9293")
     assert r["found"] and len(r["rels"]) <= 3
+
+
+def test_graph_describes_its_relationships(atlas):
+    rows = atlas._q("MATCH (t:RelationshipType {name: 'EFFECTIVELY_REPLACED_BY'}) RETURN t.tier AS tier, t.rule AS rule, t.count AS n")
+    assert rows and rows[0]["tier"] == "derived" and "OBSOLETES" in rows[0]["rule"] and rows[0]["n"] > 1000

@@ -277,6 +277,53 @@ def load_references(db, idx: Index, dt_dir: Path, log=print) -> None:
     log(f"  DOWNREF_APPROVED: {len(rows)} edges")
 
 
+# What each declared relationship means, for the graph's own description (see describe()).
+DECLARED_MEANINGS = {
+    "OBSOLETES": "(a)-[:OBSOLETES]->(b): a replaces b entirely; b is no longer the reference. From the RFC index.",
+    "UPDATES": "(a)-[:UPDATES]->(b): a changes or adds to part of b; b stays in force. From the RFC index.",
+    "PART_OF": "(rfc)-[:PART_OF]->(series): the RFC is a member of a BCP, STD or FYI number. From the RFC index.",
+    "FROM_WG": "(rfc)-[:FROM_WG]->(wg): the IETF working group that produced the RFC. From the RFC index.",
+    "AUTHORED_BY": "(rfc)-[:AUTHORED_BY]->(person): an author or editor; position = order on the title page. From the RFC index.",
+    "REFERENCES_NORMATIVE": "(a)-[:REFERENCES_NORMATIVE]->(b): a cannot be implemented without b (b is an RFC or a BCP/STD number). From the IETF datatracker.",
+    "REFERENCES_INFORMATIVE": "(a)-[:REFERENCES_INFORMATIVE]->(b): a cites b for background only. From the IETF datatracker.",
+    "DOWNREF_APPROVED": "(a)-[:DOWNREF_APPROVED]->(b): the IESG approved a's normative reference to lower-maturity b (RFC 3967, RFC 8067). From the IETF datatracker.",
+}
+
+
+def describe(db) -> None:
+    """Store what every relationship type means as (:RelationshipType) nodes, so an agent
+    connected over MCP can read the graph's documentation with one query."""
+    rows = [{"name": k, "tier": "declared", "meaning": v, "rule": None} for k, v in DECLARED_MEANINGS.items()]
+    rows += [
+        {"name": n, "tier": "derived", "meaning": m, "rule": " ".join(c.split())}
+        for n, m, c in DERIVED
+        if n.isupper()
+    ]
+    rows.append(
+        {
+            "name": "RFC.obsolete",
+            "tier": "derived",
+            "meaning": "Node property: true when any RFC obsoletes this one.",
+            "rule": " ".join(DERIVED[0][2].split()),
+        }
+    )
+    db.execute(
+        """
+        UNWIND $rows AS r
+        CREATE (t:RelationshipType {name: r.name, tier: r.tier, meaning: r.meaning, rule: r.rule})
+        WITH t
+        OPTIONAL MATCH ()-[x]->() WHERE type(x) = t.name
+        WITH t, count(x) AS n
+        SET t.count = n
+        """,
+        {"rows": rows},
+    )
+    db.execute(
+        "MATCH (t:RelationshipType {name: 'RFC.obsolete'}) MATCH (d:RFC) WHERE d.obsolete "
+        "WITH t, count(d) AS n SET t.count = n"
+    )
+
+
 def derive(db, log=print) -> None:
     for name, _meaning, query in DERIVED:
         t = time.perf_counter()
@@ -303,6 +350,7 @@ def build(index_path: str | Path, store: str | Path, datatracker_dir: str | Path
             log("  no datatracker data: skipping references (run `atlas fetch`)")
         log(f"loaded declared tier in {time.perf_counter() - t:.1f}s")
         derive(db, log)
+        describe(db)
         counts = db.execute(
             "MATCH ()-[r]->() RETURN r.tier AS tier, type(r) AS type, count(*) AS n ORDER BY tier, type"
         ).fetchall()
