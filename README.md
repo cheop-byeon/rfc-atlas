@@ -40,7 +40,7 @@ A replaced RFC in code is a pointer worth checking, not necessarily a bug: an ol
 
 ## Try it
 
-Needs Python 3.10+.
+Needs Python 3.10+ (tested on 3.10, 3.12 and 3.14). The browser part also needs Node.js 20.19+ or 22.12+. From a fresh clone to a running site takes about six minutes, most of it downloads.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
@@ -55,14 +55,20 @@ atlas current 2616        # is it current? what replaced it, and by which chain
 atlas spec 1035           # the base RFC, its live updates, changes to those updates, and updates that no longer apply
 atlas spec 1035 --expand  # show each chain of changes to the updates
 atlas lineage 2616        # the whole obsoletes family, with splits and merges
-atlas path 9112 2817      # shortest technical connection between two RFCs
-atlas path 9110 1035 --people   # also connect through shared authors and working groups
+atlas path 6817 9293      # shortest connection between two RFCs (LEDBAT and TCP both depend on ECN)
+atlas path 7 9293 --people      # no technical link from RFC 7 (1969): connect through shared authors and working groups
 atlas neighbours 6817     # every edge touching an RFC
 atlas reading 9112        # normative dependencies, two levels deep, obsolete ones flagged
 atlas impact 3986         # live RFCs that depend on it, by working group
 atlas health              # obsolete citations, downrefs and mutual dependencies across all RFCs
 atlas health 9110         # the same for one RFC
 atlas scan path/to/code   # spec drift: which RFCs the code cites, and which were replaced
+```
+
+To reproduce the spec drift finding on your own machine, scan your Python's standard library (the numbers depend on your Python version):
+
+```sh
+atlas scan "$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["stdlib"])')"
 ```
 
 Add `--json` to any query for machine-readable output.
