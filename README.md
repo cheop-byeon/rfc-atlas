@@ -17,7 +17,7 @@
 
 ## How it uses Relate
 
-- **Embedded, one file.** `atlas build` loads the RFC Editor index and 112,000 references from the IETF datatracker into a single Relate store (`data/rfc.rl`) from Python, with no server.
+- **Relate mode: single file.** `atlas build` loads the RFC Editor index and 112,000 references from the IETF datatracker into one Relate `.rl` file, [`data/rfc.rl`](data/rfc.rl) (65 MB, committed), from Python, with no server. The CLI and the MCP server open that file; the website rebuilds the same graph in memory with Relate's WebAssembly build.
 - **Cypher does the reasoning.** Ten derived relationships, such as "what replaced this, by which chain" or "which live RFCs cite an obsolete one", are Cypher rules run inside Relate: variable-length paths, `shortestPath`, `EXISTS` subqueries, `CALL { … UNION … }`. Every derived edge stores its rule and the path it came from.
 - **The same rules in the browser.** The website ships only the declared relationships. Relate's WebAssembly build loads them in a Web Worker and runs the same rules (all but one, which needs informative references that are not shipped), so 63,829 derived relationships are computed in the visitor's tab, and every highlight, lens and scan verdict is a Cypher query there.
 - **MCP for agents.** `relate serve --mcp stdio --read-only` on the built file, with no code of ours in between.
@@ -60,11 +60,19 @@ The RFC Editor records which RFC obsoletes or updates which. That answers "what 
 
 ## Try it
 
-Needs Python 3.10+ (tested on 3.10, 3.12 and 3.14). The browser part also needs Node.js 20.19+ or 22.12+. From a fresh clone to a running site takes about six minutes, most of it downloads.
+Needs Python 3.10+ (tested on 3.10, 3.12 and 3.14). The browser part also needs Node.js 20.19+ or 22.12+.
+
+The built graph is committed as `data/rfc.rl`, so you can query it straight after cloning:
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e .
+atlas current 2616        # works right away on the committed data/rfc.rl
+```
+
+To rebuild it from the sources (about four minutes, most of it downloads; this overwrites `data/rfc.rl`):
+
+```sh
 scripts/fetch.sh          # downloads rfc-index.xml (about 14 MB) from rfc-editor.org
 atlas fetch               # downloads references from the IETF datatracker (about 3 minutes, cached)
 atlas build               # builds data/rfc.rl in about 10 seconds
@@ -122,7 +130,6 @@ Coding agents often cite obsolete RFCs. The graph can tell them what is current,
 
 ```sh
 brew install relatedb/tap/relate      # Relate CLI (or see relatedb.ai/docs/get-started/install)
-atlas build                           # if data/rfc.rl does not exist yet
 
 # Claude Code
 claude mcp add rfc-atlas -- relate serve --mcp stdio --database "$PWD/data/rfc.rl" --read-only
@@ -180,7 +187,7 @@ Planned next: IANA registries (which RFCs extend which protocols) and an extensi
 - [rfc-index.xml](https://www.rfc-editor.org/rfc-index.xml) from the RFC Editor, downloaded by `scripts/fetch.sh`.
 - References and downref approvals from the [IETF datatracker API](https://datatracker.ietf.org/api/v1/doc/relateddocument/), downloaded by `atlas fetch` and cached in `data/datatracker/`.
 
-Neither is committed.
+The downloads are not committed. The graph built from them is: `data/rfc.rl` (built on 2026-12-11 from that day's index and datatracker data). `atlas build` regenerates it.
 
 ## Tools and AI use
 
