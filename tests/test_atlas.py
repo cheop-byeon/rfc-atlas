@@ -1,0 +1,102 @@
+"""End-to-end checks against the real RFC index, on cases whose answers are known."""
+
+from pathlib import Path
+
+import pytest
+
+from rfc_atlas.build import build
+from rfc_atlas.queries import Atlas, norm
+
+INDEX = Path(__file__).resolve().parents[1] / "data" / "rfc-index.xml"
+REFS = INDEX.parent / "datatracker" / "refnorm.jsonl"
+pytestmark = pytest.mark.skipif(not INDEX.exists(), reason="run scripts/fetch.sh first")
+needs_refs = pytest.mark.skipif(not REFS.exists(), reason="run `atlas fetch` first")
+
+
+@pytest.fixture(scope="module")
+def atlas(tmp_path_factory):
+    store = tmp_path_factory.mktemp("store") / "rfc.rl"
+    build(INDEX, store, INDEX.parent / "datatracker", log=lambda *_: None)
+    return Atlas(str(store))
+
+
+def test_norm():
+    assert norm("rfc 0793") == norm("793") == "RFC793"
+    with pytest.raises(ValueError):
+        norm("draft-ietf-foo")
+
+
+def test_http_11_resolves_to_the_2022_set(atlas):
+    r = atlas.current("2616")
+    assert not r["current"]
+    assert [x["doc"]["id"] for x in r["replaced_by"]] == ["RFC9110", "RFC9111", "RFC9112"]
+    chains = {x["doc"]["id"]: x["via"] for x in r["replaced_by"]}
+    assert chains["RFC9111"] == ["RFC2616", "RFC7234", "RFC9111"]
+
+
+def test_tcp_is_replaced_in_one_hop(atlas):
+    r = atlas.current("793")
+    assert [(x["doc"]["id"], x["hops"]) for x in r["replaced_by"]] == [("RFC9293", 1)]
+
+
+def test_live_rfc_is_current(atlas):
+    assert atlas.current("9293")["current"]
+
+
+def test_spec_drops_updates_that_were_obsoleted(atlas):
+    spec = atlas.spec("1035")["specs"][0]
+    live = {u["doc"]["id"] for u in spec["read_with"]}
+    dropped = {u["doc"]["id"]: u["replaced_by"] for u in spec["dropped_updates"]}
+    assert "RFC2845" in dropped and dropped["RFC2845"] == ["RFC8945"]
+    assert not live & set(dropped)
+    assert all(u["hops"] == 1 for u in spec["read_with"])
+    under = {}
+    for g in spec["changes_to_updates"]:
+        for c in g["changes"]:
+            under.setdefault(c["doc"]["id"], set()).add(g["update"])
+    assert {"RFC4033", "RFC4034", "RFC4035"} <= under["RFC6840"]  # one change, three updates it changes
+    assert not live & set(under)
+
+
+def test_lineage_sees_the_http_split_and_merge(atlas):
+    r = atlas.lineage("2616")
+    reshapes = {(e["type"], e["src"], e["dst"]) for e in r["reshapes"]}
+    assert ("SPLIT_INTO", "RFC2616", "RFC7234") in reshapes
+    assert ("MERGED_INTO", "RFC7231", "RFC9110") in reshapes
+
+
+def test_path_uses_technical_edges_by_default(atlas):
+    r = atlas.path("9112", "2817")
+    assert r["found"]
+    assert [x["type"] for x in r["rels"]] == ["OBSOLETES", "UPDATES"]
+
+
+def test_unknown_rfc(atlas):
+    with pytest.raises(LookupError):
+        atlas.current("99999")
+
+
+@needs_refs
+def test_series_references_resolve_to_member_rfcs(atlas):
+    deps = {d["doc"]["id"]: d["via"] for d in atlas.reading("9110", depth=1)["documents"]}
+    assert "RFC3986" in deps  # cited as STD 66
+
+
+@needs_refs
+def test_citing_a_bcp_is_not_a_downref(atlas):
+    downrefs = {d["doc"]["id"] for d in atlas.health("9110")["downrefs"]}
+    assert "RFC2119" not in downrefs
+    assert "RFC1950" in downrefs  # Informational, cited normatively by an Internet Standard
+
+
+@needs_refs
+def test_reading_list_flags_obsolete_dependencies(atlas):
+    docs = {d["doc"]["id"]: d for d in atlas.reading("9112", depth=2)["documents"]}
+    assert docs["RFC2234"]["replaced_by"] == ["RFC5234"]
+    assert docs["RFC2234"]["depth"] == 2
+
+
+@needs_refs
+def test_path_follows_references(atlas):
+    r = atlas.path("6817", "9293")
+    assert r["found"] and len(r["rels"]) <= 3

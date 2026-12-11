@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RFC Atlas</title>
+    <meta name="description" content="How RFCs replace, update and depend on each other, computed in your browser by Relate." />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="#/">RFC Atlas</a>
+      <form class="search" id="search" autocomplete="off" role="search">
+        <input id="q" type="search" placeholder="RFC number or title words" aria-label="Find an RFC" disabled />
+        <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+      </form>
+      <nav class="tabs" id="tabs" aria-label="Views">
+        <a data-view="spec" href="#/spec">Spec in effect</a>
+        <a data-view="lineage" href="#/lineage">Lineage</a>
+        <a data-view="health" href="#/health">Health</a>
+      </nav>
+    </header>
+    <main id="main"></main>
+    <footer class="foot" id="foot"></footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

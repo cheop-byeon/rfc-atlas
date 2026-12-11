@@ -1,0 +1,149 @@
+// The questions the views ask. Same Cypher as rfc_atlas/queries.py.
+import { run } from "./graph.js";
+
+const DOC = "{id: d.id, num: d.num, title: d.title, year: d.year, status: d.status, obsolete: d.obsolete, wg: d.wg}";
+
+export function norm(text) {
+  const m = String(text).trim().match(/^(?:rfc)?\s*0*(\d+)$/i);
+  return m ? `RFC${m[1]}` : null;
+}
+
+export function makeQueries(db) {
+  const q = (stmt, params) => run(db, stmt, params);
+
+  const doc = (id) => q(`MATCH (d:RFC {id: $id}) RETURN ${DOC} AS doc`, { id })[0]?.doc ?? null;
+
+  function current(id) {
+    const d = doc(id);
+    if (!d) return null;
+    const replaced_by = q(
+      `MATCH (:RFC {id: $id})-[r:EFFECTIVELY_REPLACED_BY]->(d:RFC)
+       RETURN ${DOC} AS doc, r.via AS via, r.hops AS hops ORDER BY d.num`,
+      { id },
+    );
+    return { rfc: d, current: !d.obsolete, replaced_by };
+  }
+
+  return {
+    search(text) {
+      const id = norm(text);
+      if (id) return doc(id) ? [doc(id)] : [];
+      const words = String(text).toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return [];
+      return q(
+        `MATCH (d:RFC) WHERE all(w IN $words WHERE toLower(d.title) CONTAINS w)
+         RETURN ${DOC} AS doc ORDER BY d.obsolete, d.num DESC LIMIT 12`,
+        { words },
+      ).map((r) => r.doc);
+    },
+
+    stats() {
+      return q("MATCH ()-[r]->() RETURN r.tier AS tier, count(*) AS n ORDER BY tier");
+    },
+
+    spec(id) {
+      const start = current(id);
+      if (!start) return null;
+      const bases = start.current ? [start.rfc] : start.replaced_by.map((r) => r.doc);
+      const specs = bases.map((base) => {
+        const read_with = q(
+          `MATCH (:RFC {id: $id})-[r:IN_EFFECT_WITH]->(d:RFC) WHERE r.hops = 1
+           RETURN ${DOC} AS doc, r.hops AS hops, r.via AS via ORDER BY d.num`,
+          { id: base.id },
+        );
+        // A change can update several of the direct updates at once, so it is listed under each.
+        const rows = q(
+          `MATCH (:RFC {id: $id})<-[:UPDATES]-(x:RFC) WHERE NOT x.obsolete
+           MATCH p = (x)<-[:UPDATES*1..9]-(d:RFC)
+           WHERE all(n IN nodes(p) WHERE NOT n.obsolete) AND d.id <> $id
+             AND none(n IN nodes(p)[1..] WHERE EXISTS { MATCH (n)-[:UPDATES]->(:RFC {id: $id}) })
+             AND NOT EXISTS { MATCH (d)-[:UPDATES]->(:RFC {id: $id}) }
+           WITH x, d, p ORDER BY length(p), reduce(k = '', n IN nodes(p) | k + n.id + ',')
+           WITH x, d, collect(p)[0] AS p
+           RETURN x.id AS update, ${DOC} AS doc, [n IN nodes(p) | n.id] AS via ORDER BY x.num, length(p), d.num`,
+          { id: base.id },
+        );
+        const groups = new Map();
+        for (const r of rows) {
+          if (!groups.has(r.update)) groups.set(r.update, []);
+          groups.get(r.update).push(r);
+        }
+        const changes = read_with
+          .filter((r) => groups.has(r.doc.id))
+          .map((r) => ({ update: r.doc, changes: groups.get(r.doc.id) }));
+        const changed = new Set(rows.map((r) => r.doc.id)).size;
+        const dropped = q(
+          `MATCH (:RFC {id: $id})<-[:UPDATES]-(d:RFC) WHERE d.obsolete
+           OPTIONAL MATCH (d)-[:EFFECTIVELY_REPLACED_BY]->(c:RFC)
+           WITH d, collect(c.id) AS replaced_by ORDER BY d.num
+           RETURN ${DOC} AS doc, replaced_by`,
+          { id: base.id },
+        );
+        return { base, read_with, changes, changed, dropped };
+      });
+      return { ...start, specs };
+    },
+
+    lineage(id) {
+      if (!doc(id)) return null;
+      const nodes = q(
+        `MATCH (s:RFC {id: $id})
+         OPTIONAL MATCH (s)-[:OBSOLETES*1..30]-(o:RFC)
+         WITH s, collect(DISTINCT o) AS others
+         UNWIND [s] + others AS d
+         WITH DISTINCT d
+         RETURN ${DOC} AS doc ORDER BY d.year, d.num`,
+        { id },
+      ).map((r) => r.doc);
+      const ids = nodes.map((n) => n.id);
+      const edges = q(
+        `MATCH (a:RFC)-[:OBSOLETES]->(b:RFC) WHERE a.id IN $ids AND b.id IN $ids
+         RETURN a.id AS src, b.id AS dst`,
+        { ids },
+      );
+      return { id, nodes, edges };
+    },
+
+    health(id) {
+      if (!id) {
+        const totals = Object.fromEntries(
+          q("MATCH ()-[r:CITES_OBSOLETE|DOWNREF|REFERENCE_CYCLE]->() RETURN type(r) AS type, count(*) AS n").map(
+            (r) => [r.type, r.n],
+          ),
+        );
+        const downrefs_outside_registry = q(
+          "MATCH ()-[r:DOWNREF]->() WHERE NOT r.in_registry RETURN count(*) AS n",
+        )[0].n;
+        const most_cited_obsolete = q(
+          `MATCH (src:RFC)-[r:CITES_OBSOLETE]->(d:RFC)
+           WITH d, count(src) AS n, sum(CASE WHEN r.already_obsolete THEN 1 ELSE 0 END) AS already
+           OPTIONAL MATCH (d)-[:EFFECTIVELY_REPLACED_BY]->(c:RFC)
+           WITH d, n, already, collect(c.id) AS replaced_by
+           RETURN ${DOC} AS doc, n, already, replaced_by ORDER BY n DESC LIMIT 15`,
+        );
+        return { totals, downrefs_outside_registry, most_cited_obsolete };
+      }
+      const d = doc(id);
+      if (!d) return null;
+      return {
+        rfc: d,
+        cites_obsolete: q(
+          `MATCH (:RFC {id: $id})-[r:CITES_OBSOLETE]->(d:RFC)
+           RETURN ${DOC} AS doc, r.obsoleted_by AS obsoleted_by, r.already_obsolete AS already ORDER BY d.num`,
+          { id },
+        ),
+        downrefs: q(
+          `MATCH (:RFC {id: $id})-[r:DOWNREF]->(d:RFC)
+           RETURN ${DOC} AS doc, r.in_registry AS in_registry ORDER BY d.num`,
+          { id },
+        ),
+        cycles: q(`MATCH (:RFC {id: $id})-[:REFERENCE_CYCLE]-(d:RFC) RETURN ${DOC} AS doc ORDER BY d.num`, { id }),
+        cited_while_obsolete: q(
+          `MATCH (s:RFC)-[r:CITES_OBSOLETE]->(:RFC {id: $id})
+           RETURN ${DOC.replaceAll("d.", "s.")} AS doc, r.already_obsolete AS already ORDER BY s.year DESC, s.num DESC`,
+          { id },
+        ),
+      };
+    },
+  };
+}

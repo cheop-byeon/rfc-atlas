@@ -1,0 +1,114 @@
+# rfc-atlas
+
+The relationships between RFCs, as a graph in [Relate](https://relatedb.ai).
+
+**Try it in the browser: <https://cheop-byeon.github.io/rfc-atlas/>** (nothing to install; the graph is computed in your tab in about 5 seconds).
+
+The RFC Editor records which RFC obsoletes or updates which. That answers "what changed this document?" but not the questions people actually have:
+
+- **Is this RFC still current, and if not, what replaced it?** RFC 2616 (HTTP/1.1) was split into six RFCs in 2014, and those were merged into three in 2022. The answer is 9110, 9111 and 9112, and the chain proves it.
+- **What do I read today?** RFC 1035 (DNS) has 29 direct updates. 21 are still live and 8 were themselves replaced, e.g. 2845 (TSIG) by 8945.
+- **What must I read to implement it?** HTTP/1.1 (9112) needs 11 documents directly, and one of them, RFC 3986, still cites the obsolete ABNF RFC 2234.
+- **Who depends on it?** 350 live RFCs depend on RFC 3986 directly (including citations of STD 66), and 1,512 within two hops.
+- **What looks wrong?** 293 live RFCs still cite RFC 5226 (IANA guidelines), replaced by RFC 8126 in 2017.
+- **How are two RFCs connected?** LEDBAT (6817) and TCP (9293) both depend on ECN (3168).
+
+rfc-atlas loads the RFC index and the IETF datatracker's references into a Relate graph file, then computes these answers inside Relate with Cypher. Every computed edge stores the rule that made it and the path it came from.
+
+## Try it
+
+Needs Python 3.10+.
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .
+scripts/fetch.sh          # downloads rfc-index.xml (about 14 MB) from rfc-editor.org
+atlas fetch               # downloads references from the IETF datatracker (about 3 minutes, cached)
+atlas build               # builds data/rfc.rl in about 10 seconds
+```
+
+```sh
+atlas current 2616        # is it current? what replaced it, and by which chain
+atlas spec 1035           # the base RFC, its live updates, changes to those updates, and updates that no longer apply
+atlas spec 1035 --expand  # show each chain of changes to the updates
+atlas lineage 2616        # the whole obsoletes family, with splits and merges
+atlas path 9112 2817      # shortest technical connection between two RFCs
+atlas path 9110 1035 --people   # also connect through shared authors and working groups
+atlas neighbours 6817     # every edge touching an RFC
+atlas reading 9112        # normative dependencies, two levels deep, obsolete ones flagged
+atlas impact 3986         # live RFCs that depend on it, by working group
+atlas health              # obsolete citations, downrefs and mutual dependencies across all RFCs
+atlas health 9110         # the same for one RFC
+```
+
+Add `--json` to any query for machine-readable output.
+
+### In the browser
+
+`web/` is a static site with three views: **Spec in effect** (what to read with an RFC today), **Lineage** (its replacement history as a timeline) and **Health** (obsolete citations, downrefs and mutual dependencies).
+
+The page ships only the declared relationships. Relate's WebAssembly build loads them into the visitor's tab and runs the same derivation rules as `atlas build`, from `rules.json`, so the derived tier is computed in the browser. This takes about 5 seconds in Chrome, inside a Web Worker so the page stays responsive.
+
+```sh
+atlas export              # writes web/public/data/graph.json and rules.json
+cd web
+npm install
+npm run build && npx vite preview   # then open http://localhost:4173
+npm run smoke             # loads the graph into Relate WASM under Node and checks known answers
+```
+
+## The graph
+
+| Tier | Relationship | Meaning |
+| --- | --- | --- |
+| declared | `OBSOLETES`, `UPDATES` | As published in the RFC index (both directions merged) |
+| declared | `PART_OF` | Member of a BCP, STD or FYI number |
+| declared | `FROM_WG`, `AUTHORED_BY` | Working group and authors |
+| declared | `REFERENCES_NORMATIVE`, `REFERENCES_INFORMATIVE` | From the IETF datatracker; targets are RFCs or BCP/STD numbers |
+| declared | `DOWNREF_APPROVED` | Downref approvals, mapped from the draft to its RFC |
+| derived | `EFFECTIVELY_REPLACED_BY` | Obsolete RFC → the live RFCs at the end of its obsoletes chain (`via`, `hops`) |
+| derived | `IN_EFFECT_WITH` | Live RFC → live RFCs that update it, directly or through live updates (`via`, `hops`) |
+| derived | `SPLIT_INTO`, `MERGED_INTO` | One RFC obsoleted by several, or several by one |
+| derived | `COUPLED_WITH` | Two RFCs updated by at least two of the same RFCs (`count`, `via`) |
+| derived | `DEPENDS_ON` | Normative reference with BCP/STD numbers resolved to member RFCs (`via_series`) |
+| derived | `CITES_OBSOLETE` | Live RFC depends on an obsolete one (`already_obsolete` if it was replaced before the citing RFC appeared). Can be deliberate, e.g. in RFCs that deprecate older versions |
+| derived | `DOWNREF` | Standards-track or BCP RFC depends on a lower-maturity document (`in_registry` per RFC 8067). Citing a BCP is never a downref |
+| derived | `REFERENCE_CYCLE` | Two RFCs that depend on each other |
+| derived | `PUBLISHED_WITH` | Same working group, same month, and one cites the other |
+
+Nodes: `RFC`, `Series`, `WorkingGroup`, `Person`. The derived rules are in [`rfc_atlas/build.py`](rfc_atlas/build.py).
+
+Known limits: the datatracker has references for 97–99% of RFCs since 2000, 78% from the 1990s, and few before that. `DOWNREF` compares the citing RFC's status at publication with the cited RFC's status today.
+
+Planned next: IANA registries (which RFCs extend which protocols) and an extension-map view.
+
+## Data
+
+- [rfc-index.xml](https://www.rfc-editor.org/rfc-index.xml) from the RFC Editor, downloaded by `scripts/fetch.sh`.
+- References and downref approvals from the [IETF datatracker API](https://datatracker.ietf.org/api/v1/doc/relateddocument/), downloaded by `atlas fetch` and cached in `data/datatracker/`.
+
+Neither is committed.
+
+## What it uses
+
+**Relate** (relate-db 1.6.0 for Python, @relate/relate-wasm 1.6.0 for the browser):
+
+- Embedded use from Python: one graph file (`data/rfc.rl`), no server.
+- Cypher for every derived relationship: variable-length paths (`[:OBSOLETES*1..20]`), `shortestPath` with typed relationships, `EXISTS` subqueries, `CALL { … UNION … }`, `UNWIND` batches for loading, and uniqueness constraints.
+- The WebAssembly build, in a Web Worker, which runs the same derivation rules in the browser.
+
+**Other tools:** Python standard library (XML parsing, HTTP), pytest, Vite for the web build, GitHub Actions and Pages for deployment.
+
+**AI use:** the code, the README and the relationship design were written with Claude (Anthropic) as a coding assistant, working with the author, who chose the problem and the scope and reviewed the results. The checks against known RFC histories (HTTP/1.1, TCP, DNS) are in the tests.
+
+## Tests
+
+```sh
+pip install pytest && pytest
+```
+
+The tests build the real graph and check cases with known answers (HTTP/1.1, TCP, DNS). `npm run smoke` in `web/` does the same for the browser build.
+
+## License
+
+[Apache-2.0](LICENSE).
