@@ -1,5 +1,7 @@
 import { lineageSvg } from "./lineage.js";
 import { createMapView } from "./mapview.js";
+import { buildReport, renderReport } from "./report.js";
+import { filesFromDrop, filesFromInput, mentionsInText, scanFiles } from "./scan.js";
 
 const main = document.getElementById("main");
 const foot = document.getElementById("foot");
@@ -23,7 +25,10 @@ worker.onmessage = ({ data }) => {
   if (data.type === "step") {
     steps.push({ label: data.label, at: performance.now() });
     mapView?.step(data.label);
-    if (!onMap()) renderLoading();
+    if (onDrift()) {
+      const st = document.getElementById("scan-status");
+      if (st) st.textContent = `Relate is building the graph (${data.label}); scanning switches on in a moment.`;
+    } else if (!onMap()) renderLoading();
   } else if (data.type === "ready") {
     ready = true;
     input.disabled = false;
@@ -42,11 +47,19 @@ worker.onmessage = ({ data }) => {
 // The page fetches the data once: the map draws from it at once, and the worker
 // loads the same data into Relate and derives the rest.
 let mapView = null;
+const onDrift = () => /^#\/drift/.test(location.hash);
 const onMap = () => /^#?\/?(map(\/|$)|$)/.test(location.hash.replace(/^#/, ""));
 const base = new URL(import.meta.env.BASE_URL, location.href);
 Promise.all(["graph.json", "rules.json", "layout.json"].map((f) => fetch(new URL(`data/${f}`, base)).then((r) => r.json())))
   .then(([graph, rules, layout]) => {
-    mapView = createMapView({ root: document.getElementById("atlas"), graphData: graph, layout, call, isReady: () => ready });
+    mapView = createMapView({
+      root: document.getElementById("atlas"),
+      graphData: graph,
+      layout,
+      call,
+      isReady: () => ready,
+      getScan: () => currentScan,
+    });
     worker.postMessage({ type: "start", graph, rules });
     route();
   })
@@ -258,6 +271,115 @@ async function healthView(n) {
   main.innerHTML = html;
 }
 
+// ---------- spec drift ----------
+let currentScan = null; // { name, report, back, sourceUrl? } — shown on the map at #/map/scan
+
+async function scanAndShow(name, files, includeTests) {
+  const status = document.getElementById("scan-status");
+  status.textContent = `Reading ${files.length.toLocaleString()} files…`;
+  const { found, read } = await scanFiles(files, {
+    includeTests,
+    onProgress: (i, total) => (status.textContent = `Reading ${i.toLocaleString()} of ${total.toLocaleString()} files…`),
+  });
+  await assessAndShow(name, found, read);
+}
+
+async function assessAndShow(name, found, read) {
+  const status = document.getElementById("scan-status");
+  status.textContent = `Found ${found.size} RFC numbers; asking Relate about each…`;
+  const rows = await call("assess", [...found.keys()]);
+  currentScan = { name, report: buildReport(found, rows, read), back: "#/drift/yours" };
+  location.hash = "#/drift/yours";
+}
+
+const fetchJson = (path) => fetch(new URL(path, base)).then((r) => {
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return r.json();
+});
+
+async function driftView(n) {
+  if (n === "yours") {
+    if (!currentScan) return (location.hash = "#/drift");
+    main.innerHTML = `<div class="head"><div class="kicker-dark">Spec drift · your scan</div><h1>${esc(currentScan.name)}</h1></div>
+      ${renderReport(currentScan.report, { name: currentScan.name })}
+      <p class="meta" style="margin-top:28px"><a href="#/drift">Scan something else</a> · nothing was uploaded: the files were read in this tab.</p>`;
+    return;
+  }
+  if (n) {
+    const f = await fetchJson(`drift/${n}.json`);
+    const sourceUrl = (m) => f.source_url.replace("{path}", m.path).replace("{line}", m.line);
+    currentScan = { name: f.name, report: f, back: `#/drift/${n}` };
+    main.innerHTML = `<div class="head"><div class="kicker-dark">Spec drift in the wild</div><h1>${esc(f.name)}</h1>
+        <p class="meta">Version ${esc(f.version)} · scanned ${esc(f.scanned)} · ${esc(f.note)}</p></div>
+      ${renderReport(f, { name: f.name, sourceUrl })}
+      <p class="meta" style="margin-top:28px"><a href="#/drift">All findings</a></p>`;
+    return;
+  }
+
+  const findings = await fetchJson("drift/index.json").catch(() => []);
+  main.innerHTML = `<div class="head">
+      <h1>Is your code following RFCs that have been replaced?</h1>
+      <p class="lead">Code often names the RFC it implements: <code># cookies as in RFC 2965</code>. When that RFC is replaced, nothing tells the code.
+        Drop a project here to see which of the RFCs it mentions are still current, which were replaced, and what to read today.</p>
+    </div>
+    <div class="dropzone" id="drop">
+      <div class="dz-title">Drop a project folder here</div>
+      <div class="dz-or">or <label class="button"><input type="file" id="pick" webkitdirectory multiple hidden>choose a folder</label>
+        <label class="dz-tests"><input type="checkbox" id="tests"> include test folders</label></div>
+      <details class="dz-paste"><summary>…or paste text (code, a README, a draft)</summary>
+        <textarea id="paste" rows="6" placeholder="Paste anything that mentions RFCs, e.g. 'Implements RFC 2616 caching'"></textarea>
+        <button class="button" id="paste-go">Check this text</button></details>
+      <p class="dz-note">Files are read in this browser tab. Nothing is uploaded. Third-party folders (node_modules, vendor, site-packages) are skipped.</p>
+      <p class="dz-status" id="scan-status">${ready ? "" : "Relate is still building the graph; scanning switches on in a few seconds."}</p>
+    </div>
+    <h2>Spec drift in the wild</h2>
+    <p class="meta">Real projects, scanned with the same rules. Every mention links to its line in the public source.</p>
+    <div class="findings">${findings
+      .map(
+        (x) => `<a class="card finding" href="#/drift/${x.key}">
+          <div class="pct">${Math.round(x.summary.replaced_share * 100)}%</div>
+          <div><div class="q">${esc(x.name)}</div>
+          <div class="meta">${x.summary.replaced} of ${x.summary.cited} cited RFCs replaced · ${esc(x.about)}</div></div></a>`,
+      )
+      .join("")}</div>`;
+
+  const drop = document.getElementById("drop");
+  const tests = () => document.getElementById("tests").checked;
+  const guard = (fn) => async (...args) => {
+    if (!ready) return;
+    try {
+      await fn(...args);
+    } catch (e) {
+      document.getElementById("scan-status").textContent = `Could not scan: ${e.message}`;
+    }
+  };
+  drop.addEventListener("dragover", (e) => (e.preventDefault(), drop.classList.add("over")));
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener(
+    "drop",
+    guard(async (e) => {
+      e.preventDefault();
+      drop.classList.remove("over");
+      const { name, files } = await filesFromDrop(e.dataTransfer);
+      await scanAndShow(name, files, tests());
+    }),
+  );
+  document.getElementById("pick").addEventListener(
+    "change",
+    guard(async (e) => {
+      const { name, files } = filesFromInput(e.target.files);
+      await scanAndShow(name, files, tests());
+    }),
+  );
+  document.getElementById("paste-go").addEventListener(
+    "click",
+    guard(async () => {
+      const found = mentionsInText(document.getElementById("paste").value, "pasted text");
+      await assessAndShow("Pasted text", found, 1);
+    }),
+  );
+}
+
 // ---------- routing ----------
 async function route() {
   if (!mapView) return;
@@ -268,7 +390,8 @@ async function route() {
     const on = a.dataset.view === v;
     a.toggleAttribute("aria-current", on);
     if (on) a.setAttribute("aria-current", "page");
-    a.href = n ? `#/${a.dataset.view}/${n}` : `#/${a.dataset.view}`;
+    const rfcNum = /^\d+$/.test(n) && a.dataset.view !== "drift" ? n : "";
+    a.href = rfcNum ? `#/${a.dataset.view}/${rfcNum}` : `#/${a.dataset.view}`;
   }
   if (v === "map") {
     document.body.classList.add("on-map");
@@ -277,6 +400,13 @@ async function route() {
   }
   document.body.classList.remove("on-map");
   mapView.hide();
+  if (v === "drift") {
+    main.classList.remove("wide");
+    window.scrollTo(0, 0);
+    return driftView(n).catch((e) => {
+      main.innerHTML = `<div class="head"><h1>Something went wrong</h1><p class="lead">${esc(e.message)}</p></div>`;
+    });
+  }
   if (!ready) return renderLoading();
   main.classList.remove("wide");
   window.scrollTo(0, 0);

@@ -1,6 +1,6 @@
 // The map screen: the sigma canvas plus its overlays (key, lenses, focus panel,
 // time-lapse). Highlights come from Relate queries in the worker.
-import { AREAS, AtlasMap, ROLES } from "./map.js";
+import { AREAS, AtlasMap, ROLES, SCAN_ROLES } from "./map.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const fmt = (n) => n.toLocaleString();
@@ -34,7 +34,7 @@ const LENSES = [
   },
 ];
 
-export function createMapView({ root, graphData, layout, call, isReady, onOpen }) {
+export function createMapView({ root, graphData, layout, call, isReady, getScan }) {
   root.innerHTML = `
     <div class="stage" id="stage"></div>
     <aside class="panel left">
@@ -181,6 +181,49 @@ export function createMapView({ root, graphData, layout, call, isReady, onOpen }
     panel.querySelector("#close").onclick = () => (location.hash = "#/map");
   }
 
+  // ---- a scanned project's constellation ----
+  function showScan() {
+    focusId = "scan";
+    const scan = getScan?.();
+    const panel = $("focus");
+    panel.hidden = false;
+    if (lensKey) setLens(null);
+    if (!scan) {
+      map.setFocus(null);
+      panel.innerHTML = `<button class="close" id="close" aria-label="Close">×</button><div class="kicker">Spec drift</div>
+        <h2>No project scanned yet</h2><p class="small">Scan a folder on the <a href="#/scan">Scan</a> page, or open a finding from <a href="#/drift">Spec drift in the wild</a>.</p>`;
+      panel.querySelector("#close").onclick = () => (location.hash = "#/map");
+      return;
+    }
+    const { name, report } = scan;
+    const roles = new Map();
+    const put = (id, role) => map.graph.hasNode(id) && !roles.has(id) && roles.set(id, role);
+    for (const r of report.rfcs) put(r.id, r.obsolete ? "cited_replaced" : r.live_updates ? "cited_updates" : "cited_current");
+    for (const r of report.rfcs) for (const c of r.replaced_by) put(c.id, "replacement");
+    for (const r of report.rfcs) for (const c of r.replaced_by) for (const v of c.via.slice(1, -1)) put(v, "chain");
+    const topReplaced = report.rfcs.filter((r) => r.obsolete).slice(0, 8);
+    const labelIds = topReplaced.flatMap((r) => [r.id, ...r.replaced_by.map((c) => c.id)]);
+    map.setRoles(roles, { labelIds });
+    map.fitTo([...roles.keys()]);
+
+    const counts = {};
+    for (const role of roles.values()) counts[role] = (counts[role] || 0) + 1;
+    const s = report.summary;
+    const top = report.rfcs.filter((r) => r.obsolete).slice(0, 8);
+    panel.innerHTML = `<button class="close" id="close" aria-label="Close">×</button>
+      <div class="kicker">Spec drift · ${esc(name)}</div>
+      <h2>${s.replaced} of ${s.cited} cited RFCs have been replaced</h2>
+      <ul class="roles">${SCAN_ROLES.filter((x) => counts[x.key])
+        .map((x) => `<li><span class="dot" style="background:${x.color}"></span>${esc(x.name)}<span class="n">${fmt(counts[x.key])}</span></li>`)
+        .join("")}</ul>
+      <div class="kicker" style="margin-top:12px">Most cited, replaced</div>
+      <ul class="moves">${top
+        .map((r) => `<li><a href="#/map/${r.num}" class="old">${r.num}</a> → ${r.replaced_by.map((c) => `<a href="#/map/${c.id.slice(3)}">${c.id.slice(3)}</a>`).join(", ") || "—"}<span class="n">${r.files} file${r.files === 1 ? "" : "s"}</span></li>`)
+        .join("")}</ul>
+      <div class="go"><a href="${esc(scan.back || "#/scan")}">The full report →</a></div>`;
+    panel.querySelector("#close").onclick = () => (location.hash = "#/map");
+  }
+
   // ---- time-lapse ----
   let playing = null;
   function showYear(y) {
@@ -238,6 +281,7 @@ export function createMapView({ root, graphData, layout, call, isReady, onOpen }
       root.hidden = false;
       map.sigma.resize();
       map.refresh();
+      if (n === "scan") return showScan();
       const id = n ? `RFC${n}` : null;
       if (id !== focusId) focus(id);
     },

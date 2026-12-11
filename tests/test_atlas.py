@@ -105,3 +105,32 @@ def test_path_follows_references(atlas):
 def test_graph_describes_its_relationships(atlas):
     rows = atlas._q("MATCH (t:RelationshipType {name: 'EFFECTIVELY_REPLACED_BY'}) RETURN t.tier AS tier, t.rule AS rule, t.count AS n")
     assert rows and rows[0]["tier"] == "derived" and "OBSOLETES" in rows[0]["rule"] and rows[0]["n"] > 1000
+
+
+# ---- spec drift scanner ----
+from rfc_atlas.scan import mentions_in_text, scan  # noqa: E402
+
+
+def test_mention_forms():
+    text = "see RFC 2616, rfc-6265 and RFC#822\nhttps://www.rfc-editor.org/rfc/rfc9110.html\nRFC2616bis is not 2616"
+    nums = [n for n, _, _ in mentions_in_text(text)]
+    assert nums == [2616, 6265, 822, 9110]
+    assert len(mentions_in_text("http://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html")) == 1
+
+
+def test_media_type_names_are_not_citations():
+    assert mentions_in_text('ctype = "message/rfc822"') == []
+    assert [n for n, _, _ in mentions_in_text('# headers per RFC 822 for "message/rfc822" parts')] == [822]
+
+
+def test_scan_reports_replaced_rfcs(atlas, tmp_path):
+    (tmp_path / "client.py").write_text("# Implements RFC 2616 caching\n# URIs per RFC 3986\n")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "dep.js").write_text("// RFC 793")
+    r = scan(atlas, tmp_path)
+    by = {x["id"]: x for x in r["rfcs"]}
+    assert set(by) == {"RFC2616", "RFC3986"}  # third-party folder skipped
+    assert by["RFC2616"]["verdict"] == "replaced"
+    assert {c["id"] for c in by["RFC2616"]["replaced_by"]} == {"RFC9110", "RFC9111", "RFC9112"}
+    assert by["RFC2616"]["mentions"][0] == {"path": "client.py", "line": 1, "text": "# Implements RFC 2616 caching"}
+    assert r["summary"]["replaced"] == 1 and r["summary"]["cited"] == 2

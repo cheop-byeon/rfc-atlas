@@ -34,6 +34,11 @@ const checks = [
   ["health 9110 downrefs", () => Q.health("RFC9110").downrefs.length === 9],
   ["health 5226 cited", () => Q.health("RFC5226").cited_while_obsolete.length === 293],
   ["unknown rfc", () => Q.spec("RFC99999") === null],
+  ["assess 2616 replaced, 3986 current", () => {
+    const rows = Q.assess(["RFC2616", "RFC3986", "RFC99999"]);
+    const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+    return rows.length === 2 && by.RFC2616.obsolete && by.RFC2616.replaced_by.length === 3 && !by.RFC3986.obsolete;
+  }],
 ];
 let bad = !ok;
 for (const [name, fn] of checks) {

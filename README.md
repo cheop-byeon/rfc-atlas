@@ -15,6 +15,19 @@ The RFC Editor records which RFC obsoletes or updates which. That answers "what 
 
 rfc-atlas loads the RFC index and the IETF datatracker's references into a Relate graph file, then computes these answers inside Relate with Cypher. Every computed edge stores the rule that made it and the path it came from.
 
+## Spec drift: is your code following replaced RFCs?
+
+Code often names the RFC it implements (`# cookies as in RFC 2965`). When that RFC is replaced, nothing tells the code. RFC Atlas checks: give it a project and it lists every RFC the code mentions, whether each is still current, what replaced it and by which chain, and which files and lines cite it.
+
+**Python's own standard library cites 105 RFCs, and 43 of them (41%) have been replaced**: `http/client.py` cites RFC 2616 and 7230 (now 9110–9112), `http/cookiejar.py` cites cookie RFCs 2965 and 2109 (replaced by 6265 in 2011), and RFC 822 from 1982 is still named in 10 files (now 5322). The [full finding](https://cheop-byeon.github.io/rfc-atlas/#/drift/python) links every mention to its line in CPython v3.14.10.
+
+A replaced RFC in code is a pointer worth checking, not necessarily a bug: an old format sometimes must still be read.
+
+- **In the browser:** the *Spec drift* page takes a dropped folder or pasted text. Files are read in the tab and never uploaded; the verdicts come from Relate running in the page. *See it on the map* lights up the project's RFCs, with replaced ones in orange and lines to their replacements.
+- **In the terminal:** `atlas scan path/to/project` (add `--json` for tools and agents, `--all` to list current RFCs too).
+- Test folders and third-party code (`node_modules`, `vendor`, `site-packages`, …) are skipped; media type names such as `message/rfc822` are not counted as citations. The browser and the CLI use the same rules and give the same result (checked on the Python standard library: 700 files, 105 RFCs, 493 mentions).
+- `scripts/drift.py` publishes a finding for the *Spec drift in the wild* page from a scan of a public project at a fixed version.
+
 ## Try it
 
 Needs Python 3.10+.
@@ -39,6 +52,7 @@ atlas reading 9112        # normative dependencies, two levels deep, obsolete on
 atlas impact 3986         # live RFCs that depend on it, by working group
 atlas health              # obsolete citations, downrefs and mutual dependencies across all RFCs
 atlas health 9110         # the same for one RFC
+atlas scan path/to/code   # spec drift: which RFCs the code cites, and which were replaced
 ```
 
 Add `--json` to any query for machine-readable output.

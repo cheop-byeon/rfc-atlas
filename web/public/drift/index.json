@@ -1,0 +1,18 @@
+[
+ {
+  "key": "python",
+  "name": "Python 3.14 standard library",
+  "version": "3.14.10",
+  "about": "The modules that ship with Python itself: HTTP, email, cookies, URLs, IP addresses, UUIDs and more.",
+  "scanned": "2026-12-11",
+  "summary": {
+   "cited": 105,
+   "replaced": 43,
+   "current_with_updates": 28,
+   "current": 34,
+   "files_citing": 51,
+   "replaced_share": 0.41,
+   "files_read": 700
+  }
+ }
+]

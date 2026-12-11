@@ -29,6 +29,17 @@ export const ROLES = [
   { key: "dependents", name: "Depended on by (live)", color: "#f9a8d4" },
 ];
 
+// Roles for a scanned project ("constellation"): what its code cites, and where the replaced ones went.
+export const SCAN_ROLES = [
+  { key: "cited_replaced", name: "Cited, but replaced", color: "#fb923c" },
+  { key: "replacement", name: "Read today instead", color: "#4ade80" },
+  { key: "chain", name: "Replacement chain", color: "#86efac" },
+  { key: "cited_updates", name: "Cited, current, with later updates", color: "#38bdf8" },
+  { key: "cited_current", name: "Cited, current", color: "#e2e8f0" },
+];
+const ALL_ROLES = new Map([...ROLES, ...SCAN_ROLES].map((r) => [r.key, r]));
+const LABELLED = new Set(["self", "replaced_by", "cited_replaced", "replacement"]);
+
 const DIM = "#1b2333";
 const DIM_EDGE = "rgba(120,140,170,0.035)";
 
@@ -194,12 +205,11 @@ export class AtlasMap {
     if (this.focus) {
       const role = this.focus.get(id);
       if (role) {
-        const r = ROLES.find((x) => x.key === role);
-        color = r.color;
-        size = role === "self" ? Math.max(14, data.size * 1.4) : Math.max(4, data.size);
-        out.zIndex = role === "self" ? 3 : 2;
-        const named = role === "self" || role === "replaced_by";
-        out.labelVisibility = named ? "visible" : "auto";
+        color = ALL_ROLES.get(role).color;
+        size = role === "self" ? Math.max(14, data.size * 1.4) : role === "cited_replaced" ? Math.max(7, data.size * 1.2) : Math.max(4, data.size);
+        out.zIndex = role === "self" || role === "cited_replaced" ? 3 : 2;
+        const always = this.focusId ? LABELLED.has(role) : this.labelIds?.has(id);
+        out.labelVisibility = always ? "visible" : "auto";
       } else {
         color = DIM;
         size = Math.max(1, data.size * 0.5);
@@ -225,7 +235,7 @@ export class AtlasMap {
       const ra = this.focus.get(a), rb = this.focus.get(b);
       if (ra && rb && (ra === "self" || rb === "self" || attrs.kind === "obsoletes")) {
         const other = ra === "self" ? rb : ra;
-        const role = ROLES.find((x) => x.key === other) || ROLES[0];
+        const role = ALL_ROLES.get(attrs.kind === "obsoletes" && !this.focusId ? "replacement" : other) || ROLES[0];
         const alpha = other === "dependents" ? 0.22 : other === "depends_on" ? 0.35 : 0.6;
         return { color: hexToRgba(role.color, alpha), size: attrs.kind === "obsoletes" ? 1.6 : 0.8, zIndex: 1 };
       }
@@ -246,6 +256,7 @@ export class AtlasMap {
   // ---- controls ----
   setFocus(id, result) {
     this.focusId = id;
+    this.labelIds = null;
     if (!id) {
       this.focus = null;
       this.refresh();
@@ -268,6 +279,28 @@ export class AtlasMap {
     }
     this.focus = roles;
     this.refresh();
+  }
+
+  // A project's constellation: roles computed by the caller from a spec drift report.
+  // labelIds: the few nodes whose labels are always drawn; the rest only where there is room.
+  setRoles(roles, { labelIds = [] } = {}) {
+    this.focusId = null;
+    this.focus = roles;
+    this.labelIds = new Set(labelIds);
+    this.refresh();
+  }
+
+  // Camera to the bounding box of a set of nodes.
+  fitTo(ids) {
+    const pts = ids.map((id) => this.sigma.getNodeDisplayData(id)).filter(Boolean);
+    if (!pts.length) return;
+    // Central 80% on each axis, so a few far-away RFCs do not shrink the whole view.
+    const q = (v, f) => v.sort((a, b) => a - b)[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))];
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const [x0, x1, y0, y1] = [q(xs, 0.1), q(xs, 0.9), q(ys, 0.1), q(ys, 0.9)];
+    const ratio = Math.min(1.1, Math.max(0.08, Math.max(x1 - x0, y1 - y0) * 1.5));
+    this.flownTo = null;
+    this.sigma.getCamera().animate({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ratio }, { duration: 700 }).then(() => this.refresh());
   }
 
   setLens(data, color, sourceColor) {

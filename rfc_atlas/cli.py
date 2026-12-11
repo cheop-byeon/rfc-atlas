@@ -9,6 +9,7 @@
     atlas reading 9110 [--depth 2]   what to read to implement it
     atlas impact 3986                who depends on it
     atlas health [9110]              obsolete citations, downrefs, cycles
+    atlas scan path/to/project       spec drift: which RFCs the code cites, and which were replaced
 
 Add --json to any query for agent-ready output.
 """
@@ -158,6 +159,29 @@ def show_health(r: dict) -> None:
             print(f"    {_doc(x['doc'])}")
 
 
+def show_scan(r: dict, verbose: bool = False) -> None:
+    s = r["summary"]
+    print(f"read {s['files_read']} files; {s['files_citing']} cite {s['cited']} RFCs.")
+    if not s["cited"]:
+        return
+    print(f"  {s['replaced']} replaced ({s['replaced_share']:.0%}), {s['current_with_updates']} current with later updates, {s['current']} current.\n")
+    for x in r["rfcs"]:
+        if x["obsolete"]:
+            now = ", ".join(f"RFC {c['id'][3:]}" for c in x["replaced_by"]) or "no replacement"
+            print(f"  REPLACED  RFC {x['num']:<5} {x['year']}  {x['title'][:60]}")
+            print(f"            read today: {now}   ({x['files']} file{'s' if x['files'] != 1 else ''})")
+        elif verbose:
+            note = f"  + {x['live_updates']} live updates" if x["live_updates"] else ""
+            print(f"  current   RFC {x['num']:<5} {x['year']}  {x['title'][:60]}{note}")
+        if verbose or x["obsolete"]:
+            for m in x["mentions"][:3]:
+                print(f"            {m['path']}:{m['line']}")
+    if not verbose:
+        print("\n  (--all to list current RFCs too, --json for everything)")
+    if r["not_rfcs"]:
+        print(f"\n  mentions of numbers that are not RFCs: {', '.join(r['not_rfcs'][:10])}")
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="atlas", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--store", default=STORE)
@@ -179,6 +203,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("health")
     s.add_argument("rfc", nargs="?")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("scan", help="which RFCs a codebase cites, and which have been replaced")
+    s.add_argument("path")
+    s.add_argument("--tests", action="store_true", help="include test folders")
+    s.add_argument("--all", action="store_true", help="list current RFCs too")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("fetch", help="download references from the IETF datatracker into data/datatracker")
     s.add_argument("--refresh", action="store_true")
@@ -224,6 +253,10 @@ def main(argv: list[str] | None = None) -> int:
             result, show = atlas.impact(args.rfc), show_impact
         elif args.cmd == "health":
             result, show = atlas.health(args.rfc), show_health
+        elif args.cmd == "scan":
+            from .scan import scan
+
+            result, show = scan(atlas, args.path, args.tests), (lambda r: show_scan(r, args.all))
         elif args.cmd == "neighbours":
             result, show = atlas.neighbours(args.rfc), show_neighbours
         else:

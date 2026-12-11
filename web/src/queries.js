@@ -60,6 +60,23 @@ export function makeQueries(db) {
       };
     },
 
+    // Spec drift: the graph's verdict on every RFC a codebase cites. Same query as rfc_atlas/scan.py.
+    assess(ids) {
+      const rows = q(
+        `UNWIND $ids AS id
+         MATCH (d:RFC {id: id})
+         OPTIONAL MATCH (d)-[r:EFFECTIVELY_REPLACED_BY]->(c:RFC)
+         WITH d, collect(CASE WHEN c IS NULL THEN null ELSE {id: c.id, title: c.title, year: c.year, via: r.via} END) AS repl
+         OPTIONAL MATCH (d)-[u:IN_EFFECT_WITH]->(:RFC) WHERE u.hops = 1
+         WITH d, repl, count(u) AS live_updates
+         RETURN d.id AS id, d.num AS num, d.title AS title, d.year AS year, d.status AS status,
+                d.obsolete AS obsolete, [x IN repl WHERE x IS NOT NULL] AS replaced_by, live_updates
+         ORDER BY d.num`,
+        { ids },
+      );
+      return rows;
+    },
+
     // Whole-map lenses: [id, weight] pairs, plus the RFCs on the other end where it helps.
     lens(name) {
       if (name === "cited-obsolete") {
