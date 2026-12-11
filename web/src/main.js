@@ -59,6 +59,7 @@ Promise.all(["graph.json", "rules.json", "layout.json"].map((f) => fetch(new URL
       call,
       isReady: () => ready,
       getScan: () => currentScan,
+      driftIndex: fetch(new URL("drift/index.json", base)).then((r) => (r.ok ? r.json() : [])).catch(() => []),
     });
     worker.postMessage({ type: "start", graph, rules });
     route();

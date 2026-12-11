@@ -1,19 +1,26 @@
-# rfc-atlas
+# RFC Atlas
 
-The relationships between RFCs, as a graph in [Relate](https://relatedb.ai).
+**Is your code following internet standards that have been replaced?** RFC Atlas maps how all 9,880 RFCs replace, update and depend on each other, as a graph in [Relate](https://relatedb.ai), and checks real software against it.
 
-**Try it in the browser: <https://cheop-byeon.github.io/rfc-atlas/>** (nothing to install; the graph is computed in your tab in about 5 seconds).
+**Try it: <https://cheop-byeon.github.io/rfc-atlas/>**. Nothing to install: Relate builds the graph in your browser tab in about 5 seconds.
 
-The RFC Editor records which RFC obsoletes or updates which. That answers "what changed this document?" but not the questions people actually have:
+![Python's standard library on the RFC map: the RFCs it cites light up, replaced ones in orange with lines to their replacements in green](docs/map-python-drift.jpg)
 
-- **Is this RFC still current, and if not, what replaced it?** RFC 2616 (HTTP/1.1) was split into six RFCs in 2014, and those were merged into three in 2022. The answer is 9110, 9111 and 9112, and the chain proves it.
-- **What do I read today?** RFC 1035 (DNS) has 29 direct updates. 21 are still live and 8 were themselves replaced, e.g. 2845 (TSIG) by 8945.
-- **What must I read to implement it?** HTTP/1.1 (9112) needs 11 documents directly, and one of them, RFC 3986, still cites the obsolete ABNF RFC 2234.
-- **Who depends on it?** 350 live RFCs depend on RFC 3986 directly (including citations of STD 66), and 1,512 within two hops.
-- **What looks wrong?** 293 live RFCs still cite RFC 5226 (IANA guidelines), replaced by RFC 8126 in 2017.
-- **How are two RFCs connected?** LEDBAT (6817) and TCP (9293) both depend on ECN (3168).
+**What it found:** Python's standard library mentions 105 RFCs, and 43 of them (41%) have been replaced by newer RFCs. nginx: 11 of 25 (44%). curl: 27 of 96 (28%). Five replaced RFCs turn up in all three, among them HTTP/1.1 from 1999 and HTTP/2 from 2015.
 
-rfc-atlas loads the RFC index and the IETF datatracker's references into a Relate graph file, then computes these answers inside Relate with Cypher. Every computed edge stores the rule that made it and the path it came from.
+## What you can do
+
+- **Check your code.** Drop a project folder on the *Spec drift* page, or run `atlas scan`. You get every RFC the code mentions, whether it is still current, what replaced it, and the files and lines that cite it. Files are read in your browser and never uploaded.
+- **Explore the map.** Every RFC on one canvas, coloured by IETF area. Click one to light up what replaced it, what to read with it and what depends on it; play the time-lapse from 1969 to today.
+- **Ask about any RFC.** Is it current? What do I read with it today? What must I read to implement it? Who depends on it? In the browser and as `atlas` commands with `--json` output.
+- **Give agents the graph.** Relate's own MCP server serves it read-only, and the graph documents its own relationships, so an agent can check whether an RFC is current in one query.
+
+## How it uses Relate
+
+- **Embedded, one file.** `atlas build` loads the RFC Editor index and 112,000 references from the IETF datatracker into a single Relate store (`data/rfc.rl`) from Python, with no server.
+- **Cypher does the reasoning.** Ten derived relationships, such as "what replaced this, by which chain" or "which live RFCs cite an obsolete one", are Cypher rules run inside Relate: variable-length paths, `shortestPath`, `EXISTS` subqueries, `CALL { … UNION … }`. Every derived edge stores its rule and the path it came from.
+- **The same rules in the browser.** The website ships only the declared relationships. Relate's WebAssembly build loads them in a Web Worker and runs the same rules (all but one, which needs informative references that are not shipped), so 63,829 derived relationships are computed in the visitor's tab, and every highlight, lens and scan verdict is a Cypher query there.
+- **MCP for agents.** `relate serve --mcp stdio --read-only` on the built file, with no code of ours in between.
 
 ## Spec drift: is your code following replaced RFCs?
 
@@ -37,6 +44,19 @@ A replaced RFC in code is a pointer worth checking, not necessarily a bug: an ol
 - **In the terminal:** `atlas scan path/to/project` (add `--json` for tools and agents, `--all` to list current RFCs too).
 - Test folders and third-party code (`node_modules`, `vendor`, `site-packages`, …) are skipped; media type names such as `message/rfc822` are not counted as citations. The browser and the CLI use the same rules and give the same result (checked on the Python standard library: 700 files, 105 RFCs, 493 mentions).
 - `scripts/drift.py` publishes a finding for the *Spec drift in the wild* page from a scan of a public project at a fixed version.
+
+![The map of all 9,880 RFCs, coloured by IETF area](docs/map-overview.jpg)
+
+## Questions it answers about any RFC
+
+The RFC Editor records which RFC obsoletes or updates which. That answers "what changed this document?" but not the questions people actually have:
+
+- **Is this RFC still current, and if not, what replaced it?** RFC 2616 (HTTP/1.1) was split into six RFCs in 2014, and those were merged into three in 2022. The answer is 9110, 9111 and 9112, and the chain proves it.
+- **What do I read today?** RFC 1035 (DNS) has 29 direct updates. 21 are still live and 8 were themselves replaced, e.g. 2845 (TSIG) by 8945.
+- **What must I read to implement it?** HTTP/1.1 (9112) needs 11 documents directly, and one of them, RFC 3986, still cites the obsolete ABNF RFC 2234.
+- **Who depends on it?** 350 live RFCs depend on RFC 3986 directly (including citations of STD 66), and 1,512 within two hops.
+- **What looks wrong?** 293 live RFCs still cite RFC 5226 (IANA guidelines), replaced by RFC 8126 in 2017.
+- **How are two RFCs connected?** LEDBAT (6817) and TCP (9293) both depend on ECN (3168).
 
 ## Try it
 
@@ -162,7 +182,7 @@ Planned next: IANA registries (which RFCs extend which protocols) and an extensi
 
 Neither is committed.
 
-## What it uses
+## Tools and AI use
 
 **Relate** (relate-db 1.6.0 for Python, @relate/relate-wasm 1.6.0 for the browser):
 

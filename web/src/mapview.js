@@ -34,10 +34,11 @@ const LENSES = [
   },
 ];
 
-export function createMapView({ root, graphData, layout, call, isReady, getScan }) {
+export function createMapView({ root, graphData, layout, call, isReady, getScan, driftIndex }) {
   root.innerHTML = `
     <div class="stage" id="stage"></div>
     <aside class="panel left">
+      <a class="panel-sec drift-callout" id="drift-callout" href="#/drift" hidden></a>
       <div class="panel-sec">
         <div class="kicker">Every RFC, by what it depends on</div>
         <p class="small">${fmt(graphData.rfcs.length)} RFCs. Close together = same working group, or they replace, update or cite each other. Size = how many RFCs depend on it. The outer ring: RFCs with no recorded links.</p>
@@ -65,6 +66,19 @@ export function createMapView({ root, graphData, layout, call, isReady, getScan 
   const yearInput = $("year");
   yearInput.max = maxYear;
   yearInput.value = maxYear;
+
+  // The spec drift headline, from the published findings.
+  driftIndex?.then((findings) => {
+    if (!findings?.length) return;
+    const el = $("drift-callout");
+    el.innerHTML = `<div class="kicker">Spec drift</div>
+      <div class="dc-line">Widely used software still points to RFCs that were replaced:</div>
+      <div class="dc-stats">${findings
+        .map((f) => `<span><b>${Math.round(f.summary.replaced_share * 100)}%</b> ${esc(f.name.replace(/ standard library| and libcurl/, ""))}</span>`)
+        .join("")}</div>
+      <div class="dc-go">See which, and check your own code →</div>`;
+    el.hidden = false;
+  });
 
   let map = null;
   let lensKey = null;
@@ -114,13 +128,13 @@ export function createMapView({ root, graphData, layout, call, isReady, getScan 
 
   // ---- focus ----
   async function focus(id) {
+    const previous = focusId; // an RFC id, "scan" (a project's constellation), or null
     focusId = id;
     const panel = $("focus");
     if (!id) {
-      const wasFocused = map.focusId;
       map.setFocus(null);
       panel.hidden = true;
-      if (wasFocused) map.reset();
+      if (previous) map.reset();
       return;
     }
     if (!map.graph.hasNode(id)) return;

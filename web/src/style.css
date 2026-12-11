@@ -348,3 +348,11 @@ body.on-map .search input { background: #111827; border-color: #273244; color: #
 .shared thead th { border-top: 0; font-size: 12px; color: var(--muted); font-weight: 600; }
 .shared .dotcell { text-align: center; color: #ea580c; }
 .shared .dotcell a { color: #ea580c; text-decoration: none; font-size: 15px; }
+.atlas .drift-callout { display: block; color: #e5e9f0; text-decoration: none; background: linear-gradient(135deg, rgba(234, 88, 12, 0.22), rgba(234, 88, 12, 0.06)); border-bottom: 1px solid rgba(251, 146, 60, 0.3); border-radius: 12px 12px 0 0; }
+.atlas .drift-callout[hidden] { display: none; }
+.atlas .drift-callout:hover { background: linear-gradient(135deg, rgba(234, 88, 12, 0.32), rgba(234, 88, 12, 0.1)); text-decoration: none; }
+.atlas .drift-callout .kicker { color: #fdba74; }
+.atlas .dc-line { font-size: 12.5px; color: #dbe2ec; }
+.atlas .dc-stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0; font-size: 12.5px; color: #cbd5e1; }
+.atlas .dc-stats b { font-size: 17px; color: #fb923c; margin-right: 3px; }
+.atlas .dc-go { font-size: 12.5px; font-weight: 600; color: #fdba74; }
