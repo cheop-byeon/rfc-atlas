@@ -6,7 +6,7 @@
 // (see readMs), or longer where a step sets min. Total: under two minutes.
 const STEPS = [
   { hash: "#/map", caption: "All 9,880 RFCs as one graph, built by Relate inside this browser tab", min: 7000 },
-  { hash: "#/map/2616", caption: "HTTP/1.1 (RFC 2616, 1999) was replaced by RFCs 9110, 9111 and 9112 in 2022. Pink: the 103 live RFCs that still cite it", min: 9500 },
+  { hash: "#/map/2616", caption: "HTTP/1.1 (RFC 2616, 1999). Green: what replaced it in 2022, RFCs 9110, 9111 and 9112. Pink: the 103 live RFCs that still cite it", min: 9500 },
   { hash: "#/map", caption: "", min: 1200 },
   { click: '[data-lens="cited-obsolete"]', caption: "616 obsolete RFCs are still cited by live RFCs, 6,091 times" },
   { click: '[data-lens="cited-obsolete"]', caption: "", min: 300 },
