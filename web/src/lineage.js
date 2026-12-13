@@ -25,7 +25,8 @@ function label(title) {
   return t.replace(/^The /, "");
 }
 
-export function lineageSvg({ id, nodes, edges }) {
+// `href` builds each box's link; hosts can also catch clicks through the data-rfc attribute.
+export function lineageSvg({ id, nodes, edges }, { href = (n) => `#/spec/${n.num}` } = {}) {
   const years = [...new Set(nodes.map((n) => n.year))].sort((a, b) => a - b);
   const replaces = new Map(); // newer id -> [older ids]
   for (const e of edges) {
@@ -82,7 +83,7 @@ export function lineageSvg({ id, nodes, edges }) {
     .map((n) => {
       const p = pos.get(n.id);
       const cls = ["node", n.obsolete ? "old" : "live", n.id === id ? "focus" : ""].join(" ");
-      return `<a href="#/spec/${n.num}"><g class="${cls}" transform="translate(${x(p)} ${y(p)})">
+      return `<a href="${esc(href(n))}" data-rfc="${n.num}"><g class="${cls}" transform="translate(${x(p)} ${y(p)})">
         <title>${esc(`${n.id} (${n.year}) ${n.title}${n.obsolete ? " — obsolete" : " — current"}`)}</title>
         <rect width="${BOX_W}" height="${BOX_H}" rx="7"/>
         <text class="id" x="10" y="19">RFC ${n.num}</text>

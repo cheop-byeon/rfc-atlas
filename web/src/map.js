@@ -40,8 +40,16 @@ export const SCAN_ROLES = [
 const ALL_ROLES = new Map([...ROLES, ...SCAN_ROLES].map((r) => [r.key, r]));
 const LABELLED = new Set(["self", "replaced_by", "cited_replaced", "replacement"]);
 
-const DIM = "#1b2333";
-const DIM_EDGE = "rgba(120,140,170,0.035)";
+// Colours that depend on the page background. The defaults suit this site's dark
+// canvas; a host page with a light theme passes its own (see AtlasMap's `theme`).
+export const DARK_THEME = {
+  dim: "#1b2333",
+  dimEdge: "rgba(120,140,170,0.035)",
+  label: "#e5e9f0",
+  justPublished: "#ffffff",
+  overviewEdge: "rgba(170,190,220,0.16)",
+  hoverEdge: "rgba(255,255,255,0.45)",
+};
 
 function hexToRgba(hex, a) {
   const n = parseInt(hex.slice(1), 16);
@@ -62,7 +70,8 @@ export function shortTitle(title) {
 }
 
 export class AtlasMap {
-  constructor(container, graphData, layout, { onSelect, onHover } = {}) {
+  constructor(container, graphData, layout, { onSelect, onHover, theme } = {}) {
+    this.theme = { ...DARK_THEME, ...theme };
     this.onSelect = onSelect || (() => {});
     this.onHover = onHover || (() => {});
     this.focus = null; // Map id -> role key
@@ -112,7 +121,7 @@ export class AtlasMap {
     }
     const addEdge = (a, b, kind) => {
       if (a === b || !g.hasNode(a) || !g.hasNode(b)) return;
-      if (!g.hasEdge(a, b)) g.addEdge(a, b, { kind, size: 0.4, color: DIM_EDGE });
+      if (!g.hasEdge(a, b)) g.addEdge(a, b, { kind, size: 0.4, color: this.theme.dimEdge });
     };
     for (const [a, b] of graphData.edges.OBSOLETES) addEdge(a, b, "obsoletes");
     for (const [a, b] of graphData.edges.UPDATES) addEdge(a, b, "updates");
@@ -171,17 +180,18 @@ export class AtlasMap {
   }
 
   nodeLook(id, data, attrs) {
-    const out = { labelColor: "#e5e9f0", label: data.label };
+    const T = this.theme;
+    const out = { labelColor: T.label, label: data.label };
     if (!this.visibleInTime(attrs)) return { ...out, visibility: "hidden", labelVisibility: "hidden" };
     const old = this.obsoleteNow(id, attrs);
     let color = old ? hexToRgba(attrs.baseColor, 0.28) : attrs.baseColor;
     let size = data.size;
     if (this.year != null && attrs.year === this.year) {
-      color = "#ffffff"; // just published this year
+      color = T.justPublished; // just published this year
       size = data.size * 1.6;
     }
     if (this.areaFilter && attrs.area !== this.areaFilter) {
-      color = DIM;
+      color = T.dim;
       out.labelVisibility = "hidden";
     }
 
@@ -196,7 +206,7 @@ export class AtlasMap {
         size = Math.max(1.6, data.size * 0.7);
         out.labelVisibility = "hidden";
       } else {
-        color = DIM;
+        color = T.dim;
         size = Math.max(1, data.size * 0.6);
         out.labelVisibility = "hidden";
       }
@@ -213,7 +223,7 @@ export class AtlasMap {
         out.labelVisibility = always ? "visible" : "hidden";
         if (always && !this.focusId && this.labelText?.[id]) out.label = this.labelText[id];
       } else {
-        color = DIM;
+        color = T.dim;
         size = Math.max(1, data.size * 0.5);
         out.labelVisibility = "hidden";
       }
@@ -244,15 +254,25 @@ export class AtlasMap {
       return { visibility: "hidden" };
     }
     if (this.hovered && (a === this.hovered || b === this.hovered)) {
-      return { color: "rgba(255,255,255,0.45)", size: 0.8 };
+      return { color: this.theme.hoverEdge, size: 0.8 };
     }
     // Overview: only replacement lines, faintly; citations appear on hover and focus.
-    if (!this.lens && attrs.kind === "obsoletes") return { color: "rgba(170,190,220,0.16)", size: 0.6 };
+    if (!this.lens && attrs.kind === "obsoletes") return { color: this.theme.overviewEdge, size: 0.6 };
     return { visibility: "hidden" };
   }
 
   refresh() {
     this.sigma.refresh({ skipIndexation: true });
+  }
+
+  setTheme(theme) {
+    this.theme = { ...DARK_THEME, ...theme };
+    this.refresh();
+  }
+
+  // Release the WebGL context and listeners, for hosts that remove the map.
+  destroy() {
+    this.sigma.kill();
   }
 
   // ---- controls ----
