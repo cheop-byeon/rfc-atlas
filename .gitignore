@@ -8,3 +8,4 @@ data/*
 web/node_modules/
 web/dist/
 web/public/data/
+web/dist-embed/

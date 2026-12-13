@@ -212,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("fetch", help="download references from the IETF datatracker into data/datatracker")
     s.add_argument("--refresh", action="store_true")
     sub.add_parser("export", help="write the graph and rules for the web views into web/public/data")
+    s = sub.add_parser("export-embed", help="write precomputed map data for hosts that embed the map (e.g. Prism)")
+    s.add_argument("--out", default="web/dist-embed")
     s = sub.add_parser("path")
     s.add_argument("a")
     s.add_argument("b")
@@ -229,6 +231,12 @@ def main(argv: list[str] | None = None) -> int:
         from .export import export
 
         export(args.store)
+        return 0
+
+    if args.cmd == "export-embed":
+        from .embed import export_embed
+
+        export_embed(args.store, out_dir=args.out)
         return 0
 
     if args.cmd == "fetch":

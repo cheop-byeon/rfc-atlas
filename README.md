@@ -124,6 +124,19 @@ npm run smoke             # loads the graph into Relate WASM under Node and chec
 
 The map layout leaves citations of near-universal RFCs (cited normatively by more than 150 RFCs, such as RFC 2119) out of its pull, because they say nothing about family. The data itself keeps them.
 
+### Embedding the map in another site
+
+Another site can show the map and the lineage view without Relate's WebAssembly build. `atlas export-embed` writes the relationships the views need, precomputed from `data/rfc.rl`, to one gzipped file, and `npm run build:embed` bundles the views (sigma.js and graphology included) into one ES module:
+
+```sh
+atlas export-embed        # web/dist-embed/atlas-data.json.gz (about 540 KB)
+cd web
+npm run build:embed       # web/dist-embed/atlas-embed.js (about 125 KB gzipped)
+npm run embed-check       # checks the embedded answers against Relate's for a sample of RFCs
+```
+
+The module exports `loadAtlas(url)`, which returns the data with `focus`, `lineage` and `search` methods, plus `AtlasMap` and `lineageSvg`. `AtlasMap` takes a `theme` option for pages with a light background. [Prism](https://github.com/cheop-byeon/prism) uses it for its RFC Graph page.
+
 ### Agents over MCP
 
 Coding agents often cite obsolete RFCs. The graph can tell them what is current, and Relate's own MCP server serves it read-only to any MCP host, with no code of ours in between.

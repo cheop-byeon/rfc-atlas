@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
     "time": "node scripts/time-load.mjs",
-    "layout": "node scripts/layout.mjs"
+    "layout": "node scripts/layout.mjs",
+    "build:embed": "vite build --config vite.embed.config.js",
+    "embed-check": "node scripts/embed-check.mjs"
   },
   "dependencies": {
     "@relate/relate-wasm": "^1.6.0",
