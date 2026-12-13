@@ -41,7 +41,9 @@ const ALL_ROLES = new Map([...ROLES, ...SCAN_ROLES].map((r) => [r.key, r]));
 const LABELLED = new Set(["self", "replaced_by", "cited_replaced", "replacement"]);
 
 // Colours that depend on the page background. The defaults suit this site's dark
-// canvas; a host page with a light theme passes its own (see AtlasMap's `theme`).
+// canvas; a host page with a light theme passes its own (see AtlasMap's `theme`),
+// optionally with `areas: {key: colour}` to replace area colours that would be
+// too pale on a light background.
 export const DARK_THEME = {
   dim: "#1b2333",
   dimEdge: "rgba(120,140,170,0.035)",
@@ -104,6 +106,7 @@ export class AtlasMap {
       const id = r[0];
       const [x, y] = pos.get(id) || [0, 0];
       const area = areaOf(r[col("area")]);
+      const areaColor = this.theme.areas?.[area.key] || area.color;
       g.addNode(id, {
         x,
         y: -y,
@@ -112,11 +115,11 @@ export class AtlasMap {
         year: r[col("year")],
         status: r[col("status")],
         area: area.key,
-        baseColor: area.color,
+        baseColor: areaColor,
         obsolete: this.obsoletedIn.has(id),
         label: `RFC ${r[col("num")]} ${shortTitle(r[col("title")])}`,
         size: 1,
-        color: area.color,
+        color: areaColor,
       });
     }
     const addEdge = (a, b, kind) => {
@@ -267,6 +270,10 @@ export class AtlasMap {
 
   setTheme(theme) {
     this.theme = { ...DARK_THEME, ...theme };
+    this.graph.forEachNode((id, a) => {
+      const area = AREAS.find((x) => x.key === a.area);
+      this.graph.setNodeAttribute(id, "baseColor", this.theme.areas?.[a.area] || area.color);
+    });
     this.refresh();
   }
 
